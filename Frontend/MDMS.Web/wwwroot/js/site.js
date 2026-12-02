@@ -11,13 +11,86 @@
     const roleNavigationItems = {
         "zone-admin": {
             label: "Zone Admin",
-            sections: ["ZONE OVERVIEW", "Dashboard", "Meter management", "User management", "Reports & analytics", "Alerts", "Settings"]
+            name: "Sowmya Prabhu",
+            links: [
+                ["⌂", "Dashboard", "/zone/dashboard"],
+                ["⌖", "Meter management", "/zone/meters"],
+                ["♙", "User management", "/zone/users"],
+                ["▤", "Reports & analytics", "/zone/reports"],
+                ["♧", "Alerts", "/zone/alerts"],
+                ["⚙", "Settings", "/zone/settings"]
+            ]
         },
         "enterprise-admin": {
             label: "Enterprise Admin",
+            name: "Enterprise Admin",
             sections: ["ORGANISATION", "Dashboard", "Zone management", "Meter management", "User & role management", "Reports & analytics", "Audit logs", "Settings"]
         }
     };
+
+    const renderRoleNavigation = (role) => {
+        if (!roleNavigation) {
+            return;
+        }
+
+        const preview = roleNavigationItems[role];
+        if (!preview) {
+            roleNavigation.replaceChildren(...userNavigation.map((node) => node.cloneNode(true)));
+            roleNavigation.setAttribute("aria-label", "End-user navigation");
+            return;
+        }
+
+        roleNavigation.replaceChildren();
+        roleNavigation.setAttribute("aria-label", `${preview.label} navigation`);
+        const caption = document.createElement("span");
+        caption.className = "nav-caption";
+        caption.textContent = role === "zone-admin" ? "ZONE OVERVIEW" : preview.sections[0];
+        roleNavigation.append(caption);
+
+        if (preview.links) {
+            const currentPath = window.location.pathname.replace(/\/$/, "");
+            preview.links.forEach(([icon, label, href]) => {
+                const item = document.createElement("a");
+                item.className = `side-link${currentPath === href || (href !== "/zone/dashboard" && currentPath.startsWith(`${href}/`)) ? " active" : ""}`;
+                item.href = href;
+                const navIcon = document.createElement("span");
+                navIcon.className = "nav-icon";
+                navIcon.setAttribute("aria-hidden", "true");
+                navIcon.textContent = icon;
+                item.append(navIcon, document.createTextNode(label));
+                roleNavigation.append(item);
+            });
+        } else {
+            preview.sections.slice(1).forEach((label) => {
+                const item = document.createElement("span");
+                item.className = "side-link role-link-disabled";
+                item.setAttribute("aria-disabled", "true");
+                item.textContent = label;
+                roleNavigation.append(item);
+            });
+            const note = document.createElement("p");
+            note.className = "role-preview-note";
+            note.textContent = "Enterprise pages are not yet available in this preview.";
+            roleNavigation.append(note);
+        }
+
+        const roleCopy = document.querySelector(".role-copy small");
+        const roleName = document.querySelector(".role-copy strong");
+        if (roleCopy) {
+            roleCopy.textContent = preview.label;
+        }
+        if (roleName) {
+            roleName.textContent = preview.name;
+        }
+    };
+
+    if (roleSelect) {
+        const isZoneRoute = window.location.pathname.startsWith("/zone/");
+        roleSelect.value = isZoneRoute ? "zone-admin" : "end-user";
+        if (isZoneRoute) {
+            renderRoleNavigation("zone-admin");
+        }
+    }
 
     try {
         const savedTheme = localStorage.getItem("meterwise-theme");
@@ -43,43 +116,17 @@
             return;
         }
 
-        const roleCopy = document.querySelector(".role-copy small");
         if (roleSelect.value === "end-user") {
-            roleNavigation.replaceChildren(...userNavigation.map((node) => node.cloneNode(true)));
-            roleNavigation.setAttribute("aria-label", "End-user navigation");
-            if (roleCopy) {
-                roleCopy.textContent = "End-user";
-            }
+            window.location.href = "/";
             return;
         }
 
-        const preview = roleNavigationItems[roleSelect.value];
-        if (!preview) {
+        if (roleSelect.value === "zone-admin") {
+            window.location.href = "/zone/dashboard";
             return;
         }
 
-        roleNavigation.replaceChildren();
-        roleNavigation.setAttribute("aria-label", `${preview.label} navigation preview`);
-        const caption = document.createElement("span");
-        caption.className = "nav-caption";
-        caption.textContent = preview.sections[0];
-        roleNavigation.append(caption);
-
-        preview.sections.slice(1).forEach((label) => {
-            const item = document.createElement("span");
-            item.className = "side-link role-link-disabled";
-            item.setAttribute("aria-disabled", "true");
-            item.textContent = label;
-            roleNavigation.append(item);
-        });
-
-        const note = document.createElement("p");
-        note.className = "role-preview-note";
-        note.textContent = "Admin pages are outside this frontend module.";
-        roleNavigation.append(note);
-        if (roleCopy) {
-            roleCopy.textContent = `${preview.label} · preview`;
-        }
+        renderRoleNavigation(roleSelect.value);
     });
 
     const readingDateFilter = document.getElementById("reading-date-filter");

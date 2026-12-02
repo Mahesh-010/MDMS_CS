@@ -52,9 +52,9 @@ MDMS is a web-based Meter Data Management System designed to manage smart electr
 
 Phase 1 – Initial Development.
 
-## End-user frontend
+## Razor Pages frontend
 
-The `Frontend/MDMS.Web` Razor Pages app contains the shared end-user layout and initial dashboard, bills, bill details, meter data, notifications, profile/settings, authentication-flow, and error pages. The UI defaults to Indian English (`en-IN`) and INR formatting. It uses clearly labeled in-memory preview data; payment, authentication, and account updates are not active until their backend services are integrated.
+The `Frontend/MDMS.Web` Razor Pages app contains shared navigation and End-user and Zone Admin areas. The End-user area includes the dashboard, bills, bill details, meter data, notifications, profile/settings, authentication-flow, and error pages. The Zone Admin area includes its dashboard, meter management/details, customer management, reports, alerts, and settings. The UI defaults to Indian English (`en-IN`) and INR formatting. It uses clearly labeled in-memory preview data; authentication, payments, edits, and settings updates are not persisted until backend services are integrated.
 
 Run the web frontend from the repository root with:
 

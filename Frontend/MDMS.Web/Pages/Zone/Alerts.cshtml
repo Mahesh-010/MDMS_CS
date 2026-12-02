@@ -1,0 +1,26 @@
+@page "/zone/alerts"
+@model MDMS.Web.Pages.Zone.AlertsModel
+@{
+    ViewData["Title"] = "Zone alerts";
+    ViewData["Section"] = "Alerts";
+}
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ZONE OPERATIONS", "Zone alerts", $"Meter and service alerts from {ZoneDemoData.ZoneName}."))</div>
+<div class="demo-banner"><span aria-hidden="true">ⓘ</span> Alert records are preview data. Alert resolution actions are disabled in this read-only phase.</div>
+<section class="panel bills-panel">
+    <div class="panel-heading"><div><h2>Alert log</h2><p>@Model.Alerts.Count matching alerts</p></div>
+        <form method="get" class="filter-form"><label class="visually-hidden" for="severity-filter">Filter by severity</label><select class="select-control" name="severity" id="severity-filter" onchange="this.form.submit()"><option value="All" selected="@(Model.Severity == "All")">All severity</option><option value="Critical" selected="@(Model.Severity == "Critical")">Critical</option><option value="Warning" selected="@(Model.Severity == "Warning")">Warning</option><option value="Info" selected="@(Model.Severity == "Info")">Info</option></select><label class="visually-hidden" for="alert-status">Filter by status</label><select class="select-control" name="status" id="alert-status" onchange="this.form.submit()"><option value="All" selected="@(Model.Status == "All")">All statuses</option><option value="Open" selected="@(Model.Status == "Open")">Open</option><option value="Investigating" selected="@(Model.Status == "Investigating")">Investigating</option><option value="Resolved" selected="@(Model.Status == "Resolved")">Resolved</option></select></form>
+    </div>
+    @if (Model.Alerts.Count == 0)
+    {
+        @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No alerts match these filters", "Try selecting another severity or status."))
+    }
+    else
+    {
+        <div class="table-responsive"><table class="data-table"><thead><tr><th>ALERT</th><th>METER</th><th>CUSTOMER</th><th>SEVERITY</th><th>STATUS</th><th>RECEIVED</th></tr></thead><tbody>
+        @foreach (var alert in Model.Alerts)
+        {
+            <tr><td><strong>@alert.Title</strong><small class="table-subtext">@alert.Id</small></td><td><a class="text-link" asp-page="/Zone/MeterDetails" asp-route-id="@alert.MeterId">@alert.MeterId</a></td><td>@alert.Customer</td><td><span class="status-badge status-@alert.Severity.ToLowerInvariant()">@alert.Severity</span></td><td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", alert.Status)</td><td>@alert.CreatedAt.ToString("dd MMM yyyy, HH:mm")</td></tr>
+        }
+        </tbody></table></div>
+    }
+</section>

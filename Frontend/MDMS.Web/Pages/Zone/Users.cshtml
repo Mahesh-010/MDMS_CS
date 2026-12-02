@@ -1,0 +1,45 @@
+@page "/zone/users"
+@model MDMS.Web.Pages.Zone.UsersModel
+@{
+    ViewData["Title"] = "User management";
+    ViewData["Section"] = "User management";
+}
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ZONE OPERATIONS", "User management", $"Customer accounts and their meters in {ZoneDemoData.ZoneName}."))</div>
+<div class="demo-banner"><span aria-hidden="true">ⓘ</span> Customers are shown in this zone only. User and meter records are preview data.</div>
+<section class="panel bills-panel">
+    <div class="panel-heading"><div><h2>Zone customers</h2><p>@Model.Customers.Count customer accounts</p></div><form method="get" class="filter-form"><label class="visually-hidden" for="customer-search">Search customers</label><input id="customer-search" name="search" value="@Model.Search" class="form-control search-control" placeholder="Search name or email" /><button class="button button-outline" type="submit">Search</button></form></div>
+    @if (Model.Customers.Count == 0)
+    {
+        @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No customers found", "Try searching by customer name, email or ID."))
+    }
+    else
+    {
+        <div class="table-responsive"><table class="data-table"><thead><tr><th>CUSTOMER ID</th><th>NAME</th><th>EMAIL</th><th>PHONE</th><th>METERS</th><th>STATUS</th><th></th></tr></thead><tbody>
+        @foreach (var customer in Model.Customers)
+        {
+            var meterCount = ZoneDemoData.Meters.Count(meter => meter.OwnerId == customer.Id);
+            <tr><td><strong>@customer.Id</strong></td><td>@customer.Name</td><td>@customer.Email</td><td>@customer.Phone</td><td>@meterCount</td><td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", customer.Status)</td><td><a class="button button-outline table-button" asp-page="/Zone/Users" asp-route-userId="@customer.Id" asp-route-search="@Model.Search" aria-label="View @customer.Name and their meters">View details</a></td></tr>
+        }
+        </tbody></table></div>
+    }
+</section>
+@if (Model.SelectedCustomer is not null)
+{
+    <section class="panel selected-customer">
+        <div class="panel-heading"><div><h2>@Model.SelectedCustomer.Name</h2><p>@Model.SelectedCustomer.Id · @Model.SelectedCustomer.Email · @Model.SelectedCustomer.Phone</p></div><a class="text-link" asp-page="/Zone/Users" asp-route-search="@Model.Search">Close</a></div>
+        <h3 class="subheading">Meters assigned to this customer</h3>
+        @if (Model.CustomerMeters.Count == 0)
+        {
+            @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No meters assigned", "This customer has no meter records in the current zone."))
+        }
+        else
+        {
+            <div class="table-responsive"><table class="data-table"><thead><tr><th>METER ID</th><th>ZONE</th><th>STATUS</th><th>LAST READING</th><th></th></tr></thead><tbody>
+            @foreach (var meter in Model.CustomerMeters)
+            {
+                <tr><td><strong>@meter.Id</strong></td><td>@ZoneDemoData.ZoneName</td><td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", meter.Status)</td><td>@meter.LastReading.ToString("N0") kWh</td><td><a class="text-link" asp-page="/Zone/MeterDetails" asp-route-id="@meter.Id">View meter →</a></td></tr>
+            }
+            </tbody></table></div>
+        }
+    </section>
+}
