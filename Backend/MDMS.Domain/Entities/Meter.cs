@@ -1,21 +1,16 @@
-
 namespace MDMS.Domain.Entities;
 
-public class Meter
+public sealed class Meter
 {
-    public int Id { get; set; }
-
-    public string MeterNumber { get; set; } = string.Empty;
-
-    public int CustomerId { get; set; }
-
-    public int ZoneId { get; set; }
-
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string SerialNumber { get; set; } = "";
+    public Guid OwnerId { get; set; }
+    public AppUser Owner { get; set; } = null!;
+    public Guid ZoneId { get; set; }
+    public Zone Zone { get; set; } = null!;
+    public string Address { get; set; } = "";
     public string Status { get; set; } = "Active";
-
-    public decimal LastReading { get; set; }
-
-    public DateTime InstalledDate { get; set; }
-
-    public string TariffCategory { get; set; } = string.Empty;
+    public DateOnly InstalledOn { get; set; }
+    public ICollection<MeterReading> Readings { get; set; } = new List<MeterReading>();
+    public ICollection<Bill> Bills { get; set; } = new List<Bill>();
 }

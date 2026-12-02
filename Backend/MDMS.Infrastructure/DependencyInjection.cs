@@ -1,21 +1,24 @@
-
+using MDMS.Application.Abstractions;
+using MDMS.Infrastructure.Data;
+using MDMS.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using MDMS.Infrastructure.Data;
 
 namespace MDMS.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(
+    public static IServiceCollection AddMdmsInfrastructure(
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        services.AddDbContext<MDMSDbContext>(options =>
-            options.UseNpgsql(
-                configuration.GetConnectionString("MDMSConnection")
-            ));
+        var connectionString = configuration.GetConnectionString("MDMS")
+            ?? throw new InvalidOperationException(
+                "Set ConnectionStrings:MDMS to the Neon PostgreSQL connection string.");
+
+        services.AddDbContext<MdmsDbContext>(options => options.UseNpgsql(connectionString));
+        services.AddScoped<IUserRepository, UserRepository>();
 
         return services;
     }

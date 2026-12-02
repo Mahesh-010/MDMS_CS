@@ -18,4 +18,9 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\..\Backend\MDMS.Application\MDMS.Application.csproj" />
+    <ProjectReference Include="..\..\Backend\MDMS.Domain\MDMS.Domain.csproj" />
+  </ItemGroup>
+
 </Project>

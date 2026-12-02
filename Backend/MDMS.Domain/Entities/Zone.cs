@@ -1,19 +1,13 @@
-
 namespace MDMS.Domain.Entities;
 
-public class Zone
+public sealed class Zone
 {
-    public int Id { get; set; }
-
-    public string Name { get; set; } = string.Empty;
-
-    public string Location { get; set; } = string.Empty;
-
-    public string Pincode { get; set; } = string.Empty;
-
-    public string Description { get; set; } = string.Empty;
-
-    public int? AssignedAdminId { get; set; }
-
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Code { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string City { get; set; } = "";
+    public string State { get; set; } = "";
     public bool IsActive { get; set; } = true;
+    public ICollection<AppUser> Users { get; set; } = new List<AppUser>();
+    public ICollection<Meter> Meters { get; set; } = new List<Meter>();
 }

@@ -1,19 +1,12 @@
-
 namespace MDMS.Domain.Entities;
 
-public class AuditLog
+public sealed class AuditLog
 {
-    public int Id { get; set; }
-
-    public int UserId { get; set; }
-
-    public string Action { get; set; } = string.Empty;
-
-    public string Resource { get; set; } = string.Empty;
-
-    public string Status { get; set; } = string.Empty;
-
-    public DateTime Timestamp { get; set; } = DateTime.UtcNow;
-
-    public string Details { get; set; } = string.Empty;
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid? UserId { get; set; }
+    public AppUser? User { get; set; }
+    public string Action { get; set; } = "";
+    public string EntityType { get; set; } = "";
+    public string EntityId { get; set; } = "";
+    public DateTimeOffset OccurredAtUtc { get; set; } = DateTimeOffset.UtcNow;
 }

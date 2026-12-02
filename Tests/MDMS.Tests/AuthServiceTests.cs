@@ -1,0 +1,95 @@
+using MDMS.Application.Abstractions;
+using MDMS.Application.Authentication;
+using MDMS.Domain.Entities;
+
+namespace MDMS.Tests;
+
+public sealed class AuthServiceTests
+{
+    [Fact]
+    public async Task AuthenticateIssuesTokenWhenCredentialsAndRoleMatch()
+    {
+        var user = CreateUser();
+        var tokens = new FakeTokenService();
+        var service = new AuthService(
+            new FakeUserRepository(user),
+            new FakePasswordHashService(),
+            tokens);
+
+        var result = await service.AuthenticateAsync(
+            new LoginCommand("  ADMIN@EXAMPLE.IN ", "correct-password", "ZoneAdmin"),
+            CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.Equal("test-token", result.AccessToken);
+        Assert.Equal(nameof(UserRole.ZoneAdmin), result.Role);
+        Assert.Equal(1, tokens.IssuedCount);
+    }
+
+    [Theory]
+    [InlineData("ZoneAdmin", "incorrect-password", true)]
+    [InlineData("EnterpriseAdmin", "correct-password", true)]
+    [InlineData("ZoneAdmin", "correct-password", false)]
+    [InlineData("NotARole", "correct-password", true)]
+    public async Task AuthenticateRejectsInvalidPasswordRoleOrInactiveUser(
+        string requestedRole,
+        string password,
+        bool isActive)
+    {
+        var tokens = new FakeTokenService();
+        var service = new AuthService(
+            new FakeUserRepository(CreateUser(isActive)),
+            new FakePasswordHashService(),
+            tokens);
+
+        var result = await service.AuthenticateAsync(
+            new LoginCommand("admin@example.in", password, requestedRole),
+            CancellationToken.None);
+
+        Assert.Null(result);
+        Assert.Equal(0, tokens.IssuedCount);
+    }
+
+    private static AppUser CreateUser(bool isActive = true) => new()
+    {
+        FullName = "Zone Operator",
+        Email = "admin@example.in",
+        Role = UserRole.ZoneAdmin,
+        IsActive = isActive,
+        PasswordHash = "hashed-password"
+    };
+
+    private sealed class FakeTokenService : IJwtTokenService
+    {
+        public int IssuedCount { get; private set; }
+
+        public string CreateToken(AppUser user)
+        {
+            IssuedCount++;
+            return "test-token";
+        }
+    }
+
+    private sealed class FakePasswordHashService : IPasswordHashService
+    {
+        public string HashPassword(AppUser user, string password) => "hashed-password";
+
+        public bool VerifyPassword(AppUser user, string passwordHash, string password) =>
+            passwordHash == "hashed-password" && password == "correct-password";
+    }
+
+    private sealed class FakeUserRepository(AppUser user) : IUserRepository
+    {
+        public Task<AppUser?> FindByEmailAsync(string normalizedEmail, CancellationToken cancellationToken) =>
+            Task.FromResult<AppUser?>(user.Email == normalizedEmail ? user : null);
+
+        public Task<bool> AnyUsersAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+
+        public Task<IReadOnlyList<AppUser>> ListAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<AppUser>>([user]);
+
+        public Task AddAsync(AppUser newUser, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task SaveChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+}
