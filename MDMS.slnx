@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/Backend/">
+    <Project Path="Backend/MDMS.API/MDMS.API.csproj" />
+    <Project Path="Backend/MDMS.Application/MDMS.Application.csproj" />
+    <Project Path="Backend/MDMS.Domain/MDMS.Domain.csproj" />
+    <Project Path="Backend/MDMS.Infrastructure/MDMS.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/Frontend/">
+    <Project Path="Frontend/MDMS.Web/MDMS.Web.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="Tests/MDMS.Tests/MDMS.Tests.csproj" />
+  </Folder>
+</Solution>

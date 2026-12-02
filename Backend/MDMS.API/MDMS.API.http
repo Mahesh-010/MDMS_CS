@@ -1,0 +1,6 @@
+@MDMS.API_HostAddress = http://localhost:5235
+
+GET {{MDMS.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
