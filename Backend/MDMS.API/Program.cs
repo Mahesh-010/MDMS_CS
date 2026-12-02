@@ -12,6 +12,8 @@ using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
+NeonConnectionConfiguration.Apply(builder.Configuration, builder.Environment.ContentRootPath);
+
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 builder.Services.AddMdmsInfrastructure(builder.Configuration);

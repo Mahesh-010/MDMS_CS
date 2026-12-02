@@ -8,7 +8,9 @@ namespace MDMS.Infrastructure.Repositories;
 public sealed class UserRepository(MdmsDbContext dbContext) : IUserRepository
 {
     public Task<AppUser?> FindByEmailAsync(string normalizedEmail, CancellationToken cancellationToken) =>
-        dbContext.Users.SingleOrDefaultAsync(user => user.Email == normalizedEmail, cancellationToken);
+        dbContext.Users
+            .Include(user => user.Zone)
+            .SingleOrDefaultAsync(user => user.Email == normalizedEmail, cancellationToken);
 
     public Task<bool> AnyUsersAsync(CancellationToken cancellationToken) =>
         dbContext.Users.AnyAsync(cancellationToken);

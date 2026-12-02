@@ -3,7 +3,6 @@
     const themeToggle = document.getElementById("theme-toggle");
     const menuToggle = document.getElementById("menu-toggle");
     const sidebar = document.getElementById("app-sidebar");
-    const roleSelect = document.getElementById("role-select");
     const roleNavigation = document.getElementById("role-navigation");
     const userNavigation = roleNavigation
         ? Array.from(roleNavigation.childNodes, (node) => node.cloneNode(true))
@@ -11,7 +10,6 @@
     const roleNavigationItems = {
         "zone-admin": {
             label: "Zone Admin",
-            name: "Sowmya Prabhu",
             links: [
                 ["⌂", "Dashboard", "/zone/dashboard"],
                 ["⌖", "Meter management", "/zone/meters"],
@@ -23,8 +21,11 @@
         },
         "enterprise-admin": {
             label: "Enterprise Admin",
-            name: "Enterprise Admin",
-            sections: ["ORGANISATION", "Dashboard", "Zone management", "Meter management", "User & role management", "Reports & analytics", "Audit logs", "Settings"]
+            links: [
+                ["⌂", "Dashboard", "/Enterprise/Dashboard"],
+                ["♙", "User management", "/Enterprise/Users"]
+            ],
+            sections: ["ORGANISATION", "Zone management", "Meter management", "Reports & analytics", "Audit logs", "Settings"]
         }
     };
 
@@ -60,7 +61,9 @@
                 item.append(navIcon, document.createTextNode(label));
                 roleNavigation.append(item);
             });
-        } else {
+        }
+
+        if (preview.sections) {
             preview.sections.slice(1).forEach((label) => {
                 const item = document.createElement("span");
                 item.className = "side-link role-link-disabled";
@@ -74,22 +77,13 @@
             roleNavigation.append(note);
         }
 
-        const roleCopy = document.querySelector(".role-copy small");
-        const roleName = document.querySelector(".role-copy strong");
-        if (roleCopy) {
-            roleCopy.textContent = preview.label;
-        }
-        if (roleName) {
-            roleName.textContent = preview.name;
-        }
     };
 
-    if (roleSelect) {
-        const isZoneRoute = window.location.pathname.startsWith("/zone/");
-        roleSelect.value = isZoneRoute ? "zone-admin" : "end-user";
-        if (isZoneRoute) {
-            renderRoleNavigation("zone-admin");
-        }
+    const currentRole = document.querySelector(".role-switch")?.dataset.role;
+    if (currentRole === "ZoneAdmin") {
+        renderRoleNavigation("zone-admin");
+    } else if (currentRole === "EnterpriseAdmin") {
+        renderRoleNavigation("enterprise-admin");
     }
 
     try {
@@ -109,24 +103,6 @@
         } catch {
             // The theme still applies for the current page when storage is disabled.
         }
-    });
-
-    roleSelect?.addEventListener("change", () => {
-        if (!roleNavigation) {
-            return;
-        }
-
-        if (roleSelect.value === "end-user") {
-            window.location.href = "/";
-            return;
-        }
-
-        if (roleSelect.value === "zone-admin") {
-            window.location.href = "/zone/dashboard";
-            return;
-        }
-
-        renderRoleNavigation(roleSelect.value);
     });
 
     const readingDateFilter = document.getElementById("reading-date-filter");

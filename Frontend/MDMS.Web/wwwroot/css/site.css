@@ -72,15 +72,13 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-size: 19px; font-weight: 750; letter-spacing: -.7px; }
 .brand-mark { display: inline-grid; width: 32px; height: 32px; place-items: center; border-radius: 11px; background: var(--purple); color: #fff; font-size: 17px; font-weight: 800; }
-.role-switch { position: relative; display: grid; grid-template-columns: 35px 1fr 16px; align-items: center; gap: 10px; margin: 32px 0 28px; padding: 11px 9px; border: 1px solid var(--line); border-radius: 12px; }
+.role-switch { display: grid; grid-template-columns: 35px 1fr; align-items: center; gap: 10px; margin: 32px 0 28px; padding: 11px 9px; border: 1px solid var(--line); border-radius: 12px; }
 .avatar { display: inline-grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: #e9e7ff; color: #5449d8; font-size: 11px; font-weight: 750; }
 .avatar-small { width: 32px; height: 32px; }
 .avatar-large { width: 48px; height: 48px; font-size: 14px; }
 .role-copy { display: grid; min-width: 0; gap: 1px; }
 .role-copy strong { overflow: hidden; color: var(--text); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .role-copy small { color: var(--muted); font-size: 11px; }
-.role-switch select { width: 16px; height: 27px; border: 0; appearance: none; background: transparent; color: transparent; cursor: pointer; }
-.role-switch:after { position: absolute; right: 12px; color: var(--muted); content: "⌄"; font-size: 13px; pointer-events: none; }
 .side-nav { display: flex; flex-direction: column; gap: 5px; }
 .nav-caption { padding: 0 11px 5px; color: #a2a5b5; font-size: 9px; font-weight: 750; letter-spacing: 1.2px; }
 .nav-caption-spaced { margin-top: 21px; }
@@ -98,6 +96,8 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .help-card small { color: var(--muted); font-size: 10px; }
 .help-card a { margin-top: 6px; color: var(--purple-dark); font-size: 10px; font-weight: 700; }
 .sign-out { border-top: 1px solid var(--line); border-radius: 0; padding-top: 11px; }
+.sidebar-bottom form { margin: 0; }
+.sidebar-bottom form button { width: 100%; border: 0; background: transparent; text-align: left; }
 
 .main-shell { min-height: 100vh; margin-left: 252px; }
 .topbar { position: sticky; z-index: 10; top: 0; display: flex; height: 65px; align-items: center; justify-content: space-between; padding: 0 40px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(12px); }

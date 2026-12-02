@@ -21,15 +21,19 @@ public sealed class AuthService(
         if (user is null
             || !user.IsActive
             || user.Role != requestedRole
+            || (user.Role == UserRole.ZoneAdmin
+                && (user.ZoneId is null || user.Zone is null || !user.Zone.IsActive))
             || !passwordHashService.VerifyPassword(user, user.PasswordHash, command.Password))
         {
             return null;
         }
 
+        var token = tokenService.CreateToken(user);
         return new LoginResult(
-            tokenService.CreateToken(user),
+            token.AccessToken,
             user.FullName,
             user.Email,
-            user.Role.ToString());
+            user.Role.ToString(),
+            token.ExpiresAtUtc);
     }
 }
