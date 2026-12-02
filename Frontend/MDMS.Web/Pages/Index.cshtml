@@ -2,7 +2,7 @@
 @{
     ViewData["Title"] = "Dashboard";
     ViewData["Section"] = "Dashboard";
-    var todayLabel = DateTime.Today.ToString("dddd, MMMM d, yyyy").ToUpperInvariant();
+    var todayLabel = DateTime.Today.ToString("dddd, d MMMM yyyy").ToUpperInvariant();
     var monthUse = EndUserDemoData.MonthlyConsumption[^1];
     var chartPoints = string.Join(" ", EndUserDemoData.MonthlyConsumption.Select((value, index) =>
     {
@@ -12,14 +12,14 @@
     }));
 }
 <div class="page-heading">
-    <div><span class="eyebrow">@todayLabel</span><h1>Good morning, Jordan <span class="wave">✦</span></h1><p>Here's what's happening with your energy today.</p></div>
+    <div><span class="eyebrow">@todayLabel</span><h1>Good morning, Aarav <span class="wave">✦</span></h1><p>Here's what's happening with your energy today.</p></div>
     <a class="button button-primary" asp-page="/Bills/Index">View latest bill <span aria-hidden="true">→</span></a>
 </div>
 <div class="demo-banner"><span aria-hidden="true">ⓘ</span> Preview data — connect the customer API to display live account information.</div>
 <div class="stat-grid">
     @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("This month's use", $"{monthUse} kWh", "↓ 6.2%", "⌁", "icon-violet", "vs last month"))
-    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Latest bill", "$84.60", "Due Dec 10", "$", "icon-blue", "Statement due"))
-    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Outstanding", "$84.60", "1 bill due", "!", "icon-amber", "Amount outstanding"))
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Latest bill", "₹2,460.00", "Due 10 Dec", "₹", "icon-blue", "Statement due"))
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Outstanding", "₹2,460.00", "1 bill due", "!", "icon-amber", "Amount outstanding"))
     @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Active meters", "2", "Both online", "⌖", "icon-green", "Current status"))
 </div>
 <div class="content-grid dashboard-grid">
@@ -39,12 +39,12 @@
         <div class="chart-months"><span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span><span>Dec</span></div>
     </section>
     <section class="panel due-panel">
-        <div class="panel-heading"><div><h2>Next payment</h2><p>November 2026 statement</p></div><span class="due-icon">$</span></div>
-        <div class="amount-due">$84<span>.60</span></div>
-        <div class="due-date"><span class="due-dot"></span>Due December 10, 2026</div>
+        <div class="panel-heading"><div><h2>Next payment</h2><p>November 2026 statement</p></div><span class="due-icon">₹</span></div>
+        <div class="amount-due">₹2,460<span>.00</span></div>
+        <div class="due-date"><span class="due-dot"></span>Due 10 December 2026</div>
         <div class="due-divider"></div>
         <div class="due-detail"><span>Account number</span><strong>•••• 4821</strong></div>
-        <div class="due-detail"><span>Bill period</span><strong>Nov 1 – Nov 30</strong></div>
+        <div class="due-detail"><span>Bill period</span><strong>1 Nov – 30 Nov</strong></div>
         <a class="button button-primary button-wide" asp-page="/Bills/Details" asp-route-id="INV-2026-011">Review bill <span aria-hidden="true">→</span></a>
         <a class="text-link" asp-page="/Bills/Index">See payment history</a>
     </section>
@@ -54,7 +54,7 @@
     <div class="table-responsive"><table class="data-table"><thead><tr><th>INVOICE</th><th>BILLING PERIOD</th><th>ISSUED</th><th>AMOUNT</th><th>STATUS</th><th></th></tr></thead><tbody>
     @foreach (var bill in EndUserDemoData.Bills.Take(3))
     {
-        <tr><td><strong>@bill.Number</strong></td><td>@bill.Period</td><td>@bill.Issued.ToString("MMM dd, yyyy")</td><td class="amount-cell">$@bill.Amount.ToString("0.00")</td><td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", bill.Status)</td><td><a class="row-action" asp-page="/Bills/Details" asp-route-id="@bill.Number" aria-label="View @bill.Number">↗</a></td></tr>
+        <tr><td><strong>@bill.Number</strong></td><td>@bill.Period</td><td>@bill.Issued.ToString("dd MMM yyyy")</td><td class="amount-cell">₹@bill.Amount.ToString("N2")</td><td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", bill.Status)</td><td><a class="row-action" asp-page="/Bills/Details" asp-route-id="@bill.Number" aria-label="View @bill.Number">↗</a></td></tr>
     }
     </tbody></table></div>
 </section>

@@ -21,7 +21,7 @@ public sealed class IndexModel : PageModel
                     [
                         reading.Date == new DateOnly(2026, 12, 2)
                             ? "Dec 02, 2026 · 8:42 AM"
-                            : $"{reading.Date.ToString("MMM dd, yyyy")} · 8:40 AM",
+                            : $"{reading.Date.ToString("dd MMM yyyy")} · 8:40 AM",
                         reading.MeterNumber,
                         reading.Reading,
                         reading.Usage,

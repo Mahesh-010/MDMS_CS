@@ -1,4 +1,15 @@
+using System.Globalization;
+using Microsoft.AspNetCore.Localization;
+
 var builder = WebApplication.CreateBuilder(args);
+
+var indiaCulture = CultureInfo.GetCultureInfo("en-IN");
+builder.Services.Configure<RequestLocalizationOptions>(options =>
+{
+    options.DefaultRequestCulture = new RequestCulture(indiaCulture);
+    options.SupportedCultures = [indiaCulture];
+    options.SupportedUICultures = [indiaCulture];
+});
 
 builder.Services.AddRazorPages();
 
@@ -13,6 +24,7 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseRequestLocalization();
 app.UseRouting();
 app.UseStatusCodePagesWithReExecute("/Errors/{0}");
 app.UseAuthorization();
