@@ -1,6 +1,17 @@
 @MDMS.API_HostAddress = http://localhost:5235
 
-GET {{MDMS.API_HostAddress}}/weatherforecast/
+GET {{MDMS.API_HostAddress}}/health
 Accept: application/json
+
+###
+
+POST {{MDMS.API_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@example.in",
+  "password": "<configured-bootstrap-password>",
+  "role": "EnterpriseAdmin"
+}
 
 ###
