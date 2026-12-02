@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f7fb" />
+    <title>@ViewData["Title"] · Meterwise</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    @if (ViewData["Standalone"] as bool? != true)
+    {
+        <div class="app-shell">
+            <aside class="sidebar" id="app-sidebar">
+                <a class="brand" asp-page="/Index" aria-label="Meterwise home">
+                    <span class="brand-mark">M</span><span>meterwise</span>
+                </a>
+                <div class="role-switch">
+                    <span class="avatar avatar-small">JD</span>
+                    <span class="role-copy"><strong>Jordan Davis</strong><small>End-user</small></span>
+                    <label class="visually-hidden" for="role-select">Preview role</label>
+                    <select id="role-select" aria-label="Temporary role switcher">
+                        <option value="end-user" selected>End-user</option>
+                        <option value="zone-admin">Zone Admin</option>
+                        <option value="enterprise-admin">Enterprise Admin</option>
+                    </select>
+                </div>
+                <nav class="side-nav" id="role-navigation" aria-label="End-user navigation">
+                    <span class="nav-caption">MY SPACE</span>
+                    <a class="side-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/Index" ? "active" : "")" asp-page="/Index"><span class="nav-icon">⌂</span>Dashboard</a>
+                    <a class="side-link @(ViewContext.RouteData.Values["page"]?.ToString()?.StartsWith("/Bills", StringComparison.Ordinal) == true ? "active" : "")" asp-page="/Bills/Index"><span class="nav-icon">▤</span>Bills &amp; payments</a>
+                    <a class="side-link @(ViewContext.RouteData.Values["page"]?.ToString()?.StartsWith("/MeterData", StringComparison.Ordinal) == true ? "active" : "")" asp-page="/MeterData/Index"><span class="nav-icon">⌁</span>Meter data</a>
+                    <a class="side-link @(ViewContext.RouteData.Values["page"]?.ToString()?.StartsWith("/Notifications", StringComparison.Ordinal) == true ? "active" : "")" asp-page="/Notifications/Index"><span class="nav-icon">♧</span>Notifications<span class="nav-count">2</span></a>
+                    <span class="nav-caption nav-caption-spaced">ACCOUNT</span>
+                    <a class="side-link @(ViewContext.RouteData.Values["page"]?.ToString()?.StartsWith("/Profile", StringComparison.Ordinal) == true ? "active" : "")" asp-page="/Profile/Index"><span class="nav-icon">⚙</span>Profile &amp; settings</a>
+                </nav>
+                <div class="sidebar-bottom">
+                    <div class="help-card"><span class="help-icon">?</span><strong>Need a hand?</strong><small>We're here to help.</small><a href="mailto:support@meterwise.example">Contact support <span aria-hidden="true">→</span></a></div>
+                    <a class="side-link sign-out" asp-page="/Auth/Login"><span class="nav-icon">↪</span>Sign out</a>
+                </div>
+            </aside>
+            <main class="main-shell">
+                <header class="topbar">
+                    <button class="icon-button mobile-menu" type="button" id="menu-toggle" aria-label="Open navigation">☰</button>
+                    <div class="breadcrumb-label">My account <span>/</span> @ViewData["Section"]</div>
+                    <div class="topbar-actions">
+                        <button class="icon-button theme-toggle" type="button" id="theme-toggle" aria-label="Switch color theme" title="Switch color theme">◐</button>
+                        <a class="notification-button" asp-page="/Notifications/Index" aria-label="Notifications">♧<span class="notification-dot"></span></a>
+                        <span class="topbar-divider"></span>
+                        <span class="avatar">JD</span>
+                    </div>
+                </header>
+                <section class="page-content">
+                    @RenderBody()
+                </section>
+                <footer class="app-footer"><span>© 2026 Meterwise</span><span>Secure meter management</span></footer>
+            </main>
+        </div>
+    }
+    else
+    {
+        @RenderBody()
+    }
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

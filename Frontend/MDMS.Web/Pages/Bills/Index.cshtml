@@ -1,0 +1,32 @@
+@page
+@model MDMS.Web.Pages.Bills.IndexModel
+@{
+    ViewData["Title"] = "Bills & payments";
+    ViewData["Section"] = "Bills & payments";
+}
+<div class="page-heading">
+    @await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ACCOUNT", "Bills & payments", "Review your statements and keep track of payments."))
+</div>
+<div class="demo-banner"><span aria-hidden="true">ⓘ</span> Preview data — bill history will be loaded from your account when API integration is connected.</div>
+<div class="stat-grid compact-stats">
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Last 12 months", "$892.40", "12 statements", "$", "icon-violet", "Rolling year"))
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Paid", "$807.80", "11 payments", "✓", "icon-green", "Last 12 months"))
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Outstanding", "$84.60", "Due Dec 10", "!", "icon-amber", "Amount outstanding"))
+</div>
+<section class="panel bills-panel">
+    <div class="panel-heading"><div><h2>Statement history</h2><p>All your bills in one place</p></div><form method="get" class="filter-form"><label class="visually-hidden" for="status-filter">Filter by status</label><select class="select-control" id="status-filter" name="status" onchange="this.form.submit()"><option value="All" selected="@(Model.Status == "All")">All statuses</option><option value="Paid" selected="@(Model.Status == "Paid")">Paid</option><option value="Due" selected="@(Model.Status == "Due")">Due</option><option value="Overdue" selected="@(Model.Status == "Overdue")">Overdue</option></select></form></div>
+    @if (Model.Bills.Count == 0)
+    {
+        @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No bills found", "Try changing the status filter to see other statements."))
+    }
+    else
+    {
+        <div class="table-responsive"><table class="data-table"><thead><tr><th>INVOICE</th><th>BILLING PERIOD</th><th>ISSUED</th><th>DUE DATE</th><th>AMOUNT</th><th>STATUS</th><th></th></tr></thead><tbody>
+        @foreach (var bill in Model.Bills)
+        {
+            <tr><td><strong>@bill.Number</strong></td><td>@bill.Period</td><td>@bill.Issued.ToString("MMM dd, yyyy")</td><td>@bill.Due.ToString("MMM dd, yyyy")</td><td class="amount-cell">$@bill.Amount.ToString("0.00")</td><td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", bill.Status)</td><td><a class="row-action" asp-page="/Bills/Details" asp-route-id="@bill.Number" aria-label="View @bill.Number">↗</a></td></tr>
+        }
+        </tbody></table></div>
+        @await Html.PartialAsync("/Pages/Shared/_Pagination.cshtml", new PaginationViewModel("/Bills/Index", Model.Status, Model.CurrentPage, Model.TotalPages, Model.TotalCount, 5))
+    }
+</section>

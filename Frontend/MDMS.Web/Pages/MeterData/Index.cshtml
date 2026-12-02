@@ -1,0 +1,20 @@
+@page
+@model MDMS.Web.Pages.MeterData.IndexModel
+@{
+    ViewData["Title"] = "Meter data";
+    ViewData["Section"] = "Meter data";
+}
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("YOUR METERS", "Meter data", "Explore your energy usage and meter readings."))<select class="select-control" aria-label="Select meter"><option>MT-2048 · Main residence</option><option>MT-3196 · Garage</option></select></div>
+<div class="demo-banner"><span aria-hidden="true">ⓘ</span> Preview readings — live meter data will be connected through the readings API.</div>
+<div class="stat-grid">
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Current month", "326 kWh", "↓ 6.2%", "⌁", "icon-violet", "vs last month"))
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Daily average", "10.9 kWh", "↓ 1.4%", "◷", "icon-blue", "vs last month"))
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Last reading", "18,746 kWh", "Today, 8:42 AM", "✓", "icon-green", "Last sync"))
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Meter status", "Online", "Signal excellent", "⌖", "icon-green", "Current status"))
+</div>
+@await Html.PartialAsync("/Pages/Shared/_ChartCard.cshtml", ("Consumption trend", "Monthly readings for meter MT-2048", "326", "kWh", Model.Consumption, Model.Months))
+<section class="panel recent-panel meter-readings">
+    <div class="panel-heading"><div><h2>Recent readings</h2><p>Latest readings received from your meters</p></div><label><span class="visually-hidden">Filter readings by date</span><input class="date-input" id="reading-date-filter" type="date" aria-label="Filter readings by date" /></label></div>
+    @await Html.PartialAsync("/Pages/Shared/_DataTable.cshtml", Model.Readings)
+    <p class="empty-filter-message" id="readings-empty" hidden>No readings were found for that date.</p>
+</section>

@@ -1,0 +1,60 @@
+@page
+@{
+    ViewData["Title"] = "Dashboard";
+    ViewData["Section"] = "Dashboard";
+    var todayLabel = DateTime.Today.ToString("dddd, MMMM d, yyyy").ToUpperInvariant();
+    var monthUse = EndUserDemoData.MonthlyConsumption[^1];
+    var chartPoints = string.Join(" ", EndUserDemoData.MonthlyConsumption.Select((value, index) =>
+    {
+        var x = 24 + index * 45;
+        var y = 120 - value / 4;
+        return $"{x},{y}";
+    }));
+}
+<div class="page-heading">
+    <div><span class="eyebrow">@todayLabel</span><h1>Good morning, Jordan <span class="wave">✦</span></h1><p>Here's what's happening with your energy today.</p></div>
+    <a class="button button-primary" asp-page="/Bills/Index">View latest bill <span aria-hidden="true">→</span></a>
+</div>
+<div class="demo-banner"><span aria-hidden="true">ⓘ</span> Preview data — connect the customer API to display live account information.</div>
+<div class="stat-grid">
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("This month's use", $"{monthUse} kWh", "↓ 6.2%", "⌁", "icon-violet", "vs last month"))
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Latest bill", "$84.60", "Due Dec 10", "$", "icon-blue", "Statement due"))
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Outstanding", "$84.60", "1 bill due", "!", "icon-amber", "Amount outstanding"))
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Active meters", "2", "Both online", "⌖", "icon-green", "Current status"))
+</div>
+<div class="content-grid dashboard-grid">
+    <section class="panel consumption-panel">
+        <div class="panel-heading"><div><h2>Energy consumption</h2><p>Your usage over the last 12 months</p></div><select class="select-control" aria-label="Consumption range"><option>Last 12 months</option><option>Last 6 months</option></select></div>
+        <div class="chart-summary"><strong>326 <span>kWh</span></strong><span class="positive-pill">↓ 6.2% <small>vs last month</small></span></div>
+        <div class="chart-wrap" role="img" aria-label="Monthly energy usage from January to December">
+            <div class="chart-y-labels"><span>400</span><span>300</span><span>200</span><span>100</span></div>
+            <svg class="consumption-chart" viewBox="0 0 560 150" preserveAspectRatio="none" aria-hidden="true">
+                <defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#6c63ff" stop-opacity=".2"/><stop offset="100%" stop-color="#6c63ff" stop-opacity="0"/></linearGradient></defs>
+                <path class="chart-gridline" d="M0 22H560 M0 54H560 M0 86H560 M0 118H560"/>
+                <polygon class="chart-area" points="24,150 @chartPoints 534,150"/>
+                <polyline class="chart-line" points="@chartPoints"/>
+                <circle class="chart-point" cx="519" cy="38" r="4"/>
+            </svg>
+        </div>
+        <div class="chart-months"><span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span><span>Dec</span></div>
+    </section>
+    <section class="panel due-panel">
+        <div class="panel-heading"><div><h2>Next payment</h2><p>November 2026 statement</p></div><span class="due-icon">$</span></div>
+        <div class="amount-due">$84<span>.60</span></div>
+        <div class="due-date"><span class="due-dot"></span>Due December 10, 2026</div>
+        <div class="due-divider"></div>
+        <div class="due-detail"><span>Account number</span><strong>•••• 4821</strong></div>
+        <div class="due-detail"><span>Bill period</span><strong>Nov 1 – Nov 30</strong></div>
+        <a class="button button-primary button-wide" asp-page="/Bills/Details" asp-route-id="INV-2026-011">Review bill <span aria-hidden="true">→</span></a>
+        <a class="text-link" asp-page="/Bills/Index">See payment history</a>
+    </section>
+</div>
+<section class="panel recent-panel">
+    <div class="panel-heading"><div><h2>Recent bills</h2><p>Your latest statements at a glance</p></div><a class="text-link" asp-page="/Bills/Index">View all bills <span aria-hidden="true">→</span></a></div>
+    <div class="table-responsive"><table class="data-table"><thead><tr><th>INVOICE</th><th>BILLING PERIOD</th><th>ISSUED</th><th>AMOUNT</th><th>STATUS</th><th></th></tr></thead><tbody>
+    @foreach (var bill in EndUserDemoData.Bills.Take(3))
+    {
+        <tr><td><strong>@bill.Number</strong></td><td>@bill.Period</td><td>@bill.Issued.ToString("MMM dd, yyyy")</td><td class="amount-cell">$@bill.Amount.ToString("0.00")</td><td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", bill.Status)</td><td><a class="row-action" asp-page="/Bills/Details" asp-route-id="@bill.Number" aria-label="View @bill.Number">↗</a></td></tr>
+    }
+    </tbody></table></div>
+</section>

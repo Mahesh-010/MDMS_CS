@@ -8,8 +8,7 @@ MDMS is a web-based Meter Data Management System designed to manage smart electr
 
 **Frontend**
 
-- ASP.NET Core MVC
-- Razor Views
+- ASP.NET Core Razor Pages
 - Bootstrap
 - JavaScript
 - Chart.js
@@ -52,3 +51,13 @@ MDMS is a web-based Meter Data Management System designed to manage smart electr
 ## Project Status
 
 Phase 1 – Initial Development.
+
+## End-user frontend
+
+The `Frontend/MDMS.Web` Razor Pages app contains the shared end-user layout and initial dashboard, bills, bill details, meter data, notifications, profile/settings, authentication-flow, and error pages. It uses clearly labeled in-memory preview data; payment, authentication, and account updates are not active until their backend services are integrated.
+
+Run the web frontend from the repository root with:
+
+```powershell
+dotnet run --project Frontend\MDMS.Web\MDMS.Web.csproj
+```

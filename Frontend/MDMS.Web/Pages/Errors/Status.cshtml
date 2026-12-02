@@ -1,0 +1,7 @@
+@page "/Errors/{statusCode:int}"
+@model MDMS.Web.Pages.Errors.StatusModel
+@{
+    ViewData["Title"] = Model.Title;
+    ViewData["Standalone"] = true;
+}
+<main class="auth-page error-page"><a class="brand auth-brand" asp-page="/Index"><span class="brand-mark">M</span><span>meterwise</span></a><section class="auth-card auth-message"><span class="error-code">@Model.ErrorStatusCode</span><span class="eyebrow">SOMETHING WENT WRONG</span><h1>@Model.Title</h1><p>@Model.Message</p><a class="button button-primary button-wide" asp-page="/Index">Back to dashboard</a></section></main>
