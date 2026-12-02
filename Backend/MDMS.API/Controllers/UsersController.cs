@@ -59,9 +59,9 @@ public sealed class UsersController(
         CancellationToken cancellationToken)
     {
         if (!Enum.TryParse<UserRole>(request.Role, true, out var role)
-            || !Enum.IsDefined(role))
+            || role is not (UserRole.EndUser or UserRole.ZoneAdmin))
         {
-            return BadRequest(new { message = "Choose a valid user role." });
+            return BadRequest(new { message = "Only End-user and Zone Admin accounts can be provisioned here." });
         }
 
         var email = request.Email.Trim().ToLowerInvariant();

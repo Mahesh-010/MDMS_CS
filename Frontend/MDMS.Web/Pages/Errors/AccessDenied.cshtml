@@ -1,0 +1,6 @@
+@page
+@{
+    ViewData["Title"] = "Access denied";
+    ViewData["Standalone"] = true;
+}
+<main class="auth-page error-page"><a class="brand auth-brand" asp-page="/Auth/Login"><span class="brand-mark">M</span><span>meterwise</span></a><section class="auth-card auth-message"><span class="error-code">403</span><span class="eyebrow">ACCESS RESTRICTED</span><h1>You don't have access</h1><p>Your account doesn't have permission to view this page. Contact your administrator if you think this is a mistake.</p><a class="button button-primary button-wide" asp-page="/Auth/Login">Back to sign in</a></section></main>

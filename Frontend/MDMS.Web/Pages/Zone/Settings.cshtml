@@ -1,0 +1,27 @@
+@page "/zone/settings"
+@model MDMS.Web.Pages.Zone.SettingsModel
+@{
+    ViewData["Title"] = "Zone settings";
+    ViewData["Section"] = "Settings";
+}
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ZONE CONFIGURATION", "Zone settings", $"Alert thresholds and notification preferences for {ZoneDemoData.ZoneName}."))</div>
+<div class="demo-banner"><span aria-hidden="true">ⓘ</span> Defaults shown from preview configuration. Saving becomes available when settings APIs are connected.</div>
+@if (Model.PreviewNotice is not null) { <div class="success-banner" role="status">@Model.PreviewNotice</div> }
+<form method="post" asp-page-handler="Validate" class="settings-grid">
+    <section class="panel settings-panel">
+        <div class="panel-heading"><div><h2>Alert thresholds</h2><p>Choose when this zone should be flagged for review.</p></div></div>
+        <div class="form-grid">
+            <div><label asp-for="HighConsumptionKwh">High consumption (kWh)</label><input asp-for="HighConsumptionKwh" class="form-control" /><span asp-validation-for="HighConsumptionKwh" class="field-error"></span></div>
+            <div><label asp-for="LowConsumptionKwh">Low consumption (kWh)</label><input asp-for="LowConsumptionKwh" class="form-control" /><span asp-validation-for="LowConsumptionKwh" class="field-error"></span></div>
+            <div><label asp-for="ReadingFrequencyHours">Abnormal reading interval (hours)</label><input asp-for="ReadingFrequencyHours" class="form-control" /><span asp-validation-for="ReadingFrequencyHours" class="field-error"></span></div>
+            <div><label asp-for="InactiveMeterDays">Inactive meter duration (days)</label><input asp-for="InactiveMeterDays" class="form-control" /><span asp-validation-for="InactiveMeterDays" class="field-error"></span></div>
+        </div>
+        <div asp-validation-summary="All" class="field-error"></div>
+    </section>
+    <section class="panel settings-panel">
+        <div class="panel-heading"><div><h2>Notification channels</h2><p>Zone alerts delivered to the operations team.</p></div></div>
+        <div class="setting-row"><div><strong>Email notifications</strong><small>Send alert summaries to the zone team.</small></div><label class="switch-control"><input asp-for="EmailNotifications" /><span></span></label></div>
+        <div class="setting-row"><div><strong>SMS notifications</strong><small>Send critical alerts by SMS.</small></div><label class="switch-control"><input asp-for="SmsNotifications" /><span></span></label></div>
+        <button class="button button-primary" type="submit">Validate settings</button>
+    </section>
+</form>

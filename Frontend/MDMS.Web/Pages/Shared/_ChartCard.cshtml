@@ -1,0 +1,32 @@
+@model (string Title, string Description, string Summary, string Unit, IReadOnlyList<int> Values, int Months)
+@{
+    var labels = new[] { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+    var firstMonth = 12 - Model.Values.Count;
+}
+<section class="panel consumption-panel meter-chart-panel">
+    <div class="panel-heading">
+        <div><h2>@Model.Title</h2><p>@Model.Description</p></div>
+        <form method="get" class="filter-form">
+            <label class="visually-hidden" for="date-range">Date range</label>
+            <select class="select-control" id="date-range" name="months" onchange="this.form.submit()">
+                <option value="12" selected="@(Model.Months == 12)">Last 12 months</option>
+                <option value="6" selected="@(Model.Months == 6)">Last 6 months</option>
+            </select>
+        </form>
+    </div>
+    <div class="chart-summary"><strong>@Model.Summary <span>@Model.Unit</span></strong><span class="positive-pill">↓ 6.2% <small>vs previous month</small></span></div>
+    <div class="large-chart" role="img" aria-label="@Model.Title chart">
+        <div class="bar-chart">
+        @foreach (var value in Model.Values)
+        {
+            <div class="bar-column"><span class="bar-value">@value</span><div class="bar" style="height:@(value / 4)px"></div></div>
+        }
+        </div>
+        <div class="chart-months">
+        @for (var index = firstMonth; index < labels.Length; index++)
+        {
+            <span>@labels[index]</span>
+        }
+        </div>
+    </div>
+</section>

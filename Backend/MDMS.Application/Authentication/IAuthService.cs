@@ -7,4 +7,4 @@ public interface IAuthService
 
 public sealed record LoginCommand(string Email, string Password, string Role);
 
-public sealed record LoginResult(string AccessToken, string FullName, string Email, string Role);
+public sealed record LoginResult(string AccessToken, string FullName, string Email, string Role, DateTime ExpiresAtUtc);

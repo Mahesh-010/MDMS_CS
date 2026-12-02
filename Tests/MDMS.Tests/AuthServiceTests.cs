@@ -23,6 +23,7 @@ public sealed class AuthServiceTests
         Assert.NotNull(result);
         Assert.Equal("test-token", result.AccessToken);
         Assert.Equal(nameof(UserRole.ZoneAdmin), result.Role);
+        Assert.True(result.ExpiresAtUtc > DateTime.UtcNow);
         Assert.Equal(1, tokens.IssuedCount);
     }
 
@@ -50,23 +51,44 @@ public sealed class AuthServiceTests
         Assert.Equal(0, tokens.IssuedCount);
     }
 
-    private static AppUser CreateUser(bool isActive = true) => new()
+    [Fact]
+    public async Task AuthenticateRejectsZoneAdminAssignedToInactiveZone()
     {
-        FullName = "Zone Operator",
-        Email = "admin@example.in",
-        Role = UserRole.ZoneAdmin,
-        IsActive = isActive,
-        PasswordHash = "hashed-password"
-    };
+        var service = new AuthService(
+            new FakeUserRepository(CreateUser(zoneIsActive: false)),
+            new FakePasswordHashService(),
+            new FakeTokenService());
+
+        var result = await service.AuthenticateAsync(
+            new LoginCommand("admin@example.in", "correct-password", "ZoneAdmin"),
+            CancellationToken.None);
+
+        Assert.Null(result);
+    }
+
+    private static AppUser CreateUser(bool isActive = true, bool zoneIsActive = true)
+    {
+        var zoneId = Guid.NewGuid();
+        return new AppUser
+        {
+            FullName = "Zone Operator",
+            Email = "admin@example.in",
+            Role = UserRole.ZoneAdmin,
+            IsActive = isActive,
+            PasswordHash = "hashed-password",
+            ZoneId = zoneId,
+            Zone = new Zone { Id = zoneId, IsActive = zoneIsActive }
+        };
+    }
 
     private sealed class FakeTokenService : IJwtTokenService
     {
         public int IssuedCount { get; private set; }
 
-        public string CreateToken(AppUser user)
+        public IssuedJwtToken CreateToken(AppUser user)
         {
             IssuedCount++;
-            return "test-token";
+            return new IssuedJwtToken("test-token", DateTime.UtcNow.AddMinutes(60));
         }
     }
 

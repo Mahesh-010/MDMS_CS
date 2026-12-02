@@ -40,4 +40,3 @@ public sealed class LoginRequest
     [Required]
     public string Role { get; init; } = "";
 }
-

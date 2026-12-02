@@ -4,5 +4,7 @@ namespace MDMS.Application.Authentication;
 
 public interface IJwtTokenService
 {
-    string CreateToken(AppUser user);
+    IssuedJwtToken CreateToken(AppUser user);
 }
+
+public sealed record IssuedJwtToken(string AccessToken, DateTime ExpiresAtUtc);

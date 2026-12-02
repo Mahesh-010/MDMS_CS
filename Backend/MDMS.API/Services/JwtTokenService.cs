@@ -12,9 +12,10 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options) : IJwtTokenSer
 {
     private readonly JwtOptions _options = options.Value;
 
-    public string CreateToken(AppUser user)
+    public IssuedJwtToken CreateToken(AppUser user)
     {
-        var claims = new[]
+        var expiresAtUtc = DateTime.UtcNow.AddMinutes(_options.ExpiryMinutes);
+        var claims = new List<Claim>
         {
             new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
@@ -22,18 +23,23 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options) : IJwtTokenSer
             new Claim(ClaimTypes.Email, user.Email),
             new Claim(ClaimTypes.Role, user.Role.ToString())
         };
+        if (user.ZoneId is Guid zoneId)
+        {
+            claims.Add(new Claim("zone_id", zoneId.ToString()));
+        }
+
         var descriptor = new SecurityTokenDescriptor
         {
             Issuer = _options.Issuer,
             Audience = _options.Audience,
             Subject = new ClaimsIdentity(claims),
             NotBefore = DateTime.UtcNow,
-            Expires = DateTime.UtcNow.AddMinutes(_options.ExpiryMinutes),
+            Expires = expiresAtUtc,
             SigningCredentials = new SigningCredentials(
                 new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.SigningKey)),
                 SecurityAlgorithms.HmacSha256)
         };
 
-        return new JsonWebTokenHandler().CreateToken(descriptor);
+        return new IssuedJwtToken(new JsonWebTokenHandler().CreateToken(descriptor), expiresAtUtc);
     }
 }

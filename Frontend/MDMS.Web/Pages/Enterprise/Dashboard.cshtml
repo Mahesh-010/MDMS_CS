@@ -1,0 +1,16 @@
+@page
+@{
+    ViewData["Title"] = "Enterprise dashboard";
+    ViewData["Section"] = "Enterprise overview";
+}
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ORGANISATION", "Enterprise dashboard", "Your Enterprise Admin account is authenticated."))</div>
+<section class="panel">
+    <div class="panel-heading">
+        <div>
+            <h2>Enterprise workspace</h2>
+            <p>Manage organization-wide accounts and review the current operational preview.</p>
+        </div>
+    </div>
+    <a class="button button-primary" asp-page="/Enterprise/Users">Manage accounts</a>
+    <div class="demo-banner"><span aria-hidden="true">ⓘ</span> Meter, billing, and reporting data remains in preview until connected to the database.</div>
+</section>

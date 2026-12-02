@@ -15,6 +15,12 @@ public static class DatabaseInitializer
     {
         await using var scope = services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<MdmsDbContext>();
+        var migrationConnectionString = configuration.GetConnectionString("MDMS_Migrations");
+        if (migrationConnectionString is not null)
+        {
+            dbContext.Database.SetConnectionString(migrationConnectionString);
+        }
+
         await dbContext.Database.MigrateAsync(cancellationToken);
 
         if (!await dbContext.Zones.AnyAsync(cancellationToken))

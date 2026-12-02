@@ -12,9 +12,10 @@ public sealed class MdmsDbContextFactory : IDesignTimeDbContextFactory<MdmsDbCon
             .AddUserSecrets<Program>(optional: true)
             .AddEnvironmentVariables()
             .Build();
-        var connectionString = configuration.GetConnectionString("MDMS")
+        var connections = NeonConnectionConfiguration.Resolve(configuration, Directory.GetCurrentDirectory());
+        var connectionString = connections.Migrations ?? connections.Runtime
             ?? throw new InvalidOperationException(
-                "Set ConnectionStrings:MDMS through User Secrets or the environment before updating the database.");
+                "Set DATABASE_URL or ConnectionStrings:MDMS through User Secrets or the environment before updating the database.");
         var options = new DbContextOptionsBuilder<MdmsDbContext>()
             .UseNpgsql(connectionString)
             .Options;
