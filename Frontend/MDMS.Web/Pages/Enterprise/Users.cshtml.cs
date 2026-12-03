@@ -18,9 +18,13 @@ public sealed class UsersModel(
     [BindProperty]
     public CreateUserInput Input { get; set; } = new();
 
+    [BindProperty]
+    public ResetZoneAdminPasswordInput PasswordReset { get; set; } = new();
+
     public IReadOnlyList<UserEntry> Users { get; private set; } = [];
     public IReadOnlyList<ZoneEntry> Zones { get; private set; } = [];
     public string? PageError { get; private set; }
+    public string? CurrentUserEmail => User.FindFirstValue(ClaimTypes.Email);
 
     public async Task OnGetAsync(CancellationToken cancellationToken)
     {
@@ -29,6 +33,9 @@ public sealed class UsersModel(
 
     public async Task<IActionResult> OnPostCreateAsync(CancellationToken cancellationToken)
     {
+        ModelState.Clear();
+        TryValidateModel(Input, nameof(Input));
+
         if (Input.Role == "ZoneAdmin" && Input.ZoneId is null)
         {
             ModelState.AddModelError("Input.ZoneId", "Choose an active zone for a Zone Admin.");
@@ -69,6 +76,91 @@ public sealed class UsersModel(
             }
 
             ModelState.AddModelError(string.Empty, apiError?.Message ?? "The account could not be created.");
+            await LoadDirectoryAsync(cancellationToken);
+            return Page();
+        }
+
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostToggleStatusAsync(
+        Guid id,
+        bool isActive,
+        CancellationToken cancellationToken)
+    {
+        using var client = CreateApiClient();
+        using var response = await client.PatchAsJsonAsync(
+            $"api/users/{id}/status",
+            new { IsActive = isActive },
+            cancellationToken);
+
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            return RedirectToPage("/Auth/Login");
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            ApiError? apiError = null;
+            try
+            {
+                apiError = await response.Content.ReadFromJsonAsync<ApiError>(cancellationToken);
+            }
+            catch (JsonException exception)
+            {
+                logger.LogWarning(exception, "The MDMS API returned an unreadable user-status error.");
+            }
+
+            PageError = apiError?.Message ?? "The account status could not be updated.";
+            await LoadDirectoryAsync(cancellationToken);
+            return Page();
+        }
+
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostResetZoneAdminPasswordAsync(CancellationToken cancellationToken)
+    {
+        ModelState.Clear();
+        TryValidateModel(PasswordReset, nameof(PasswordReset));
+
+        if (PasswordReset.UserId == Guid.Empty)
+        {
+            ModelState.AddModelError("PasswordReset.UserId", "Choose a Zone Admin account.");
+        }
+
+        if (!ModelState.IsValid)
+        {
+            await LoadDirectoryAsync(cancellationToken);
+            return Page();
+        }
+
+        using var client = CreateApiClient();
+        using var response = await client.PatchAsJsonAsync(
+            $"api/users/{PasswordReset.UserId}/password",
+            new { PasswordReset.Password },
+            cancellationToken);
+
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            return RedirectToPage("/Auth/Login");
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            ApiError? apiError = null;
+            try
+            {
+                apiError = await response.Content.ReadFromJsonAsync<ApiError>(cancellationToken);
+            }
+            catch (JsonException exception)
+            {
+                logger.LogWarning(exception, "The MDMS API returned an unreadable password-reset error.");
+            }
+
+            ModelState.AddModelError(string.Empty, apiError?.Message ?? "The password could not be reset.");
             await LoadDirectoryAsync(cancellationToken);
             return Page();
         }
@@ -131,6 +223,15 @@ public sealed class UsersModel(
         public string Role { get; set; } = "EndUser";
 
         public Guid? ZoneId { get; set; }
+    }
+
+    public sealed class ResetZoneAdminPasswordInput
+    {
+        [Required]
+        public Guid UserId { get; set; }
+
+        [Required, StringLength(128, MinimumLength = 12)]
+        public string Password { get; set; } = "";
     }
 
     public sealed record UserEntry(

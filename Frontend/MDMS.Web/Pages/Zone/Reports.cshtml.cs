@@ -1,24 +1,163 @@
-using MDMS.Web.Models;
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace MDMS.Web.Pages.Zone;
 
-public sealed class ReportsModel : PageModel
+public sealed class ReportsModel(
+    IHttpClientFactory httpClientFactory,
+    ILogger<ReportsModel> logger) : PageModel
 {
-    public string? MeterId { get; private set; }
-    public string Period { get; private set; } = "week";
-    public ZoneMeterRecord? Meter { get; private set; }
-    public IReadOnlyList<ZoneUsageRecord> Series { get; private set; } = [];
+    public Guid? MeterId { get; private set; }
+    public string Period { get; private set; } = "month";
+    public string ZoneName { get; private set; } = "Assigned zone";
+    public string? PageError { get; private set; }
+    public IReadOnlyList<MeterEntry> Meters { get; private set; } = [];
+    public IReadOnlyList<UsageTrendPoint> Series { get; private set; } = [];
+    public MeterEntry? SelectedMeter => Meters.FirstOrDefault(meter => meter.Id == MeterId);
+    public int Days => Period switch { "week" => 7, "quarter" => 90, _ => 30 };
+    public int MetersIncluded => MeterId.HasValue ? 1 : Meters.Count;
 
-    public void OnGet(string? meterId, string? period)
+    public decimal ChartMaxKwh => Math.Max(
+        1m,
+        Series.SelectMany(point => new[] { point.CurrentKwh, point.PreviousKwh }).DefaultIfEmpty().Max());
+
+    public IReadOnlyList<decimal> ChartAxisLabels =>
+    [
+        ChartMaxKwh,
+        ChartMaxKwh * 0.66m,
+        ChartMaxKwh * 0.33m,
+        0m
+    ];
+
+    public string CurrentPoints => BuildPoints(point => point.CurrentKwh);
+    public string PreviousPoints => BuildPoints(point => point.PreviousKwh);
+
+    public async Task OnGetAsync(
+        Guid? meterId,
+        string? period,
+        CancellationToken cancellationToken)
     {
+        Period = period is "week" or "month" or "quarter" ? period : "month";
         MeterId = meterId;
-        Meter = ZoneDemoData.Meters.FirstOrDefault(item => item.Id == meterId);
-        Period = period is "month" or "quarter" ? period : "week";
-        var source = Meter is null ? ZoneDemoData.WeeklyUsage : ZoneDemoData.UsageFor(Meter.Id);
-        Series = Period == "week"
-            ? source
-            : Period == "month" ? ZoneDemoData.MonthlyUsage
-            : ZoneDemoData.MonthlyUsage.Select(item => item with { Current = item.Current * 3, Previous = item.Previous * 3 }).ToArray();
+
+        var meters = await GetApiAsync<List<MeterEntry>>("api/meters", cancellationToken);
+        if (meters is null)
+        {
+            return;
+        }
+
+        Meters = meters;
+        var zoneNames = Meters.Select(meter => meter.ZoneName).Distinct(StringComparer.Ordinal).ToArray();
+        ZoneName = zoneNames.Length switch
+        {
+            0 => "Assigned zone",
+            1 => zoneNames[0],
+            _ => "all service zones"
+        };
+
+        if (MeterId is Guid selectedMeterId && !Meters.Any(meter => meter.Id == selectedMeterId))
+        {
+            PageError = "The selected meter is not available in your zone.";
+            MeterId = null;
+            return;
+        }
+
+        var route = $"api/reports/trend?days={Days}";
+        if (MeterId is Guid id)
+        {
+            route += $"&meterId={id:D}";
+        }
+
+        Series = await GetApiAsync<List<UsageTrendPoint>>(route, cancellationToken) ?? [];
     }
+
+    private async Task<T?> GetApiAsync<T>(string route, CancellationToken cancellationToken)
+        where T : class
+    {
+        try
+        {
+            using var client = CreateApiClient();
+            using var response = await client.GetAsync(route, cancellationToken);
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                PageError = "Your session has expired. Sign in again to continue.";
+                return null;
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogWarning("The MDMS API returned {StatusCode} for {Route}.", response.StatusCode, route);
+                PageError = "Usage reports are temporarily unavailable.";
+                return null;
+            }
+
+            return await response.Content.ReadFromJsonAsync<T>(cancellationToken)
+                ?? throw new JsonException($"The MDMS API returned an empty response for {route}.");
+        }
+        catch (HttpRequestException exception)
+        {
+            logger.LogError(exception, "The MDMS API could not be reached for {Route}.", route);
+            PageError = "Usage reports are temporarily unavailable.";
+            return null;
+        }
+        catch (JsonException exception)
+        {
+            logger.LogError(exception, "The MDMS API returned invalid data for {Route}.", route);
+            PageError = "Usage reports are temporarily unavailable.";
+            return null;
+        }
+    }
+
+    private HttpClient CreateApiClient()
+    {
+        var accessToken = User.FindFirst("mdms:access_token")?.Value;
+        if (string.IsNullOrWhiteSpace(accessToken))
+        {
+            throw new InvalidOperationException("The authenticated session does not contain an API access token.");
+        }
+
+        var client = httpClientFactory.CreateClient("MdmsApi");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        return client;
+    }
+
+    private string BuildPoints(Func<UsageTrendPoint, decimal> valueSelector)
+    {
+        if (Series.Count == 0)
+        {
+            return "";
+        }
+
+        var max = (double)ChartMaxKwh;
+        return string.Join(" ", Series.Select((point, index) =>
+        {
+            var x = Series.Count == 1 ? 260d : 15d + index * 490d / (Series.Count - 1);
+            var y = 130d - (double)valueSelector(point) / max * 110d;
+            return $"{x.ToString("0.##", CultureInfo.InvariantCulture)},{y.ToString("0.##", CultureInfo.InvariantCulture)}";
+        }));
+    }
+
+    public sealed record MeterEntry(
+        Guid Id,
+        string SerialNumber,
+        Guid OwnerId,
+        string OwnerName,
+        Guid ZoneId,
+        string ZoneName,
+        string Address,
+        string Status,
+        DateOnly InstalledOn,
+        DateTimeOffset? LastReadAtUtc,
+        decimal? LatestConsumptionKwh);
+
+    public sealed record UsageTrendPoint(
+        string Period,
+        DateOnly From,
+        DateOnly To,
+        decimal CurrentKwh,
+        decimal PreviousKwh);
 }

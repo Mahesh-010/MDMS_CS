@@ -49,6 +49,30 @@
     </form>
 </section>
 
+<section class="panel">
+    <div class="panel-heading">
+        <div><h2>Reset Zone Admin password</h2><p>The new password must be at least 12 characters.</p></div>
+    </div>
+    <form method="post" asp-page-handler="ResetZoneAdminPassword" class="form-grid">
+        <div asp-validation-summary="All" class="validation-summary" role="alert"></div>
+        <label asp-for="PasswordReset.UserId">Zone Admin account
+            <select asp-for="PasswordReset.UserId" class="form-control">
+                <option value="">Choose an account</option>
+                @foreach (var zoneAdmin in Model.Users.Where(user => user.Role == "ZoneAdmin").OrderBy(user => user.FullName))
+                {
+                    <option value="@zoneAdmin.Id">@zoneAdmin.FullName (@zoneAdmin.Email)</option>
+                }
+            </select>
+        </label>
+        <span asp-validation-for="PasswordReset.UserId" class="field-validation"></span>
+        <label asp-for="PasswordReset.Password">New password
+            <input asp-for="PasswordReset.Password" class="form-control" type="password" autocomplete="new-password" />
+        </label>
+        <span asp-validation-for="PasswordReset.Password" class="field-validation"></span>
+        <button class="button button-primary" type="submit">Reset password</button>
+    </form>
+</section>
+
 <section class="panel bills-panel">
     <div class="panel-heading"><div><h2>Accounts</h2><p>@Model.Users.Count accounts</p></div></div>
     @if (Model.Users.Count == 0)
@@ -66,7 +90,20 @@
                 <td>@user.Email</td>
                 <td>@(user.Role switch { "EndUser" => "End-user", "ZoneAdmin" => "Zone Admin", "EnterpriseAdmin" => "Enterprise Admin", _ => user.Role })</td>
                 <td>@(zone?.Name ?? "—")</td>
-                <td>@(user.IsActive ? "Active" : "Inactive")</td>
+                <td>
+                    <form method="post" asp-page-handler="ToggleStatus" asp-route-id="@user.Id" class="inline-action-form">
+                        <span class="status-badge @(user.IsActive ? "status-paid" : "status-due")">@(user.IsActive ? "Active" : "Inactive")</span>
+                        <input type="hidden" name="isActive" value="@(!user.IsActive)" />
+                        @if (string.Equals(Model.CurrentUserEmail, user.Email, StringComparison.OrdinalIgnoreCase))
+                        {
+                            <button class="button button-secondary" type="submit" disabled title="You cannot deactivate your own account.">Current account</button>
+                        }
+                        else
+                        {
+                            <button class="button button-secondary" type="submit">@(user.IsActive ? "Deactivate" : "Activate")</button>
+                        }
+                    </form>
+                </td>
             </tr>
         }
         </tbody></table></div>

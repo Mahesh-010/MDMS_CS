@@ -153,6 +153,17 @@ html[data-theme="dark"] .demo-banner { border-color: var(--line); }
 
 .content-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(250px, 1fr); gap: 15px; margin-bottom: 16px; }
 .panel { min-width: 0; padding: 19px; }
+.dashboard-link-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.panel-link { display: grid; gap: 6px; padding: 14px; border: 1px solid var(--line); border-radius: 9px; color: var(--text); text-decoration: none; }
+.panel-link:hover { border-color: var(--purple); color: var(--purple-dark); }
+.panel-link strong { font-size: 11px; }
+.panel-link span { color: var(--muted); font-size: 9px; }
+.settings-list > div { display: flex; justify-content: space-between; gap: 12px; padding: 13px 0; border-top: 1px solid var(--line); font-size: 10px; }
+.settings-list > div span { color: var(--muted); }
+.settings-list > div strong { color: var(--text); font-weight: 650; text-align: right; }
+.inline-action-form { display: flex; align-items: center; gap: 6px; }
+.inline-action-form .select-control { min-width: 112px; }
+.inline-action-form .button { min-height: 30px; padding: 0 9px; }
 .panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 15px; margin-bottom: 18px; }
 .panel-heading h2 { margin: 0 0 4px; font-size: 13px; font-weight: 700; letter-spacing: -.15px; }
 .panel-heading p { font-size: 10px; }
@@ -341,6 +352,7 @@ html[data-theme="dark"] .demo-banner { border-color: var(--line); }
   .topbar { padding-right: 25px; padding-left: 25px; }
   .page-content { padding-right: 25px; padding-left: 25px; }
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dashboard-link-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 760px) {
@@ -358,6 +370,7 @@ html[data-theme="dark"] .demo-banner { border-color: var(--line); }
   .page-heading { align-items: flex-start; flex-direction: column; gap: 13px; margin-bottom: 17px; }
   .page-heading .button { align-self: stretch; }
   .content-grid, .bill-detail-grid, .settings-grid { grid-template-columns: 1fr; }
+  .dashboard-link-grid { grid-template-columns: 1fr; }
   .panel { padding: 15px; }
   .panel-heading { gap: 9px; }
   .chart-summary { margin-left: 5px; }

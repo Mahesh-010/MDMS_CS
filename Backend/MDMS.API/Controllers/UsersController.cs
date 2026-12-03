@@ -103,6 +103,82 @@ public sealed class UsersController(
         var response = new UserResponse(user.Id, user.FullName, user.Email, user.Role.ToString(), user.IsActive, user.ZoneId);
         return CreatedAtAction(nameof(GetUser), new { id = user.Id }, response);
     }
+
+    [HttpPatch("{id:guid}/status")]
+    [ProducesResponseType<UserResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<UserResponse>> UpdateUserStatus(
+        Guid id,
+        UpdateUserStatusRequest request,
+        CancellationToken cancellationToken)
+    {
+        var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!request.IsActive && Guid.TryParse(currentUserId, out var signedInUserId) && signedInUserId == id)
+        {
+            return BadRequest(new { message = "You cannot deactivate your own account." });
+        }
+
+        var user = await dbContext.Users.SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
+        if (user is null)
+        {
+            return NotFound();
+        }
+
+        if (user.IsActive != request.IsActive)
+        {
+            user.IsActive = request.IsActive;
+            dbContext.AuditLogs.Add(new AuditLog
+            {
+                UserId = Guid.TryParse(currentUserId, out var actorId) ? actorId : null,
+                Action = request.IsActive ? "Activate" : "Deactivate",
+                EntityType = nameof(AppUser),
+                EntityId = user.Id.ToString()
+            });
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        return Ok(new UserResponse(
+            user.Id,
+            user.FullName,
+            user.Email,
+            user.Role.ToString(),
+            user.IsActive,
+            user.ZoneId));
+    }
+
+    [HttpPatch("{id:guid}/password")]
+    [ProducesResponseType<UserResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<UserResponse>> ResetUserPassword(
+        Guid id,
+        ResetUserPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var user = await dbContext.Users.SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
+        if (user is null)
+        {
+            return NotFound();
+        }
+
+        user.PasswordHash = passwordHashService.HashPassword(user, request.Password);
+        dbContext.AuditLogs.Add(new AuditLog
+        {
+            UserId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId) ? actorId : null,
+            Action = "ResetPassword",
+            EntityType = nameof(AppUser),
+            EntityId = user.Id.ToString()
+        });
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return Ok(new UserResponse(
+            user.Id,
+            user.FullName,
+            user.Email,
+            user.Role.ToString(),
+            user.IsActive,
+            user.ZoneId));
+    }
 }
 
 public sealed class CreateUserRequest
@@ -122,6 +198,22 @@ public sealed class CreateUserRequest
     public Guid? ZoneId { get; init; }
 }
 
+/// <summary>Sets whether a user account can sign in.</summary>
+public sealed record UpdateUserStatusRequest
+{
+    /// <summary>True to activate the account; false to deactivate it.</summary>
+    public required bool IsActive { get; init; }
+}
+
+/// <summary>Sets a new password for an existing user account.</summary>
+public sealed record ResetUserPasswordRequest
+{
+    /// <summary>The new password, with at least 12 characters.</summary>
+    [Required, StringLength(128, MinimumLength = 12)]
+    public required string Password { get; init; }
+}
+
+/// <summary>Represents a user account in the enterprise directory.</summary>
 public sealed record UserResponse(
     Guid Id,
     string FullName,

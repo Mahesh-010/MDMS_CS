@@ -1,0 +1,36 @@
+@page
+@model MDMS.Web.Pages.Enterprise.AuditModel
+@{
+    ViewData["Title"] = "Audit logs";
+    ViewData["Section"] = "Audit logs";
+}
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ORGANISATION", "Audit logs", "Recent administrative actions recorded by the API."))</div>
+@if (Model.PageError is not null)
+{
+    <div class="demo-banner" role="alert">@Model.PageError</div>
+}
+<section class="panel bills-panel">
+    <div class="panel-heading"><div><h2>Recent activity</h2><p>Showing up to 50 latest events</p></div></div>
+    @if (Model.Entries.Count == 0)
+    {
+        @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No audit events yet", "Administrative actions will be recorded here."))
+    }
+    else
+    {
+        <div class="table-responsive"><table class="data-table">
+            <thead><tr><th>TIME (UTC)</th><th>USER</th><th>ACTION</th><th>RESOURCE</th><th>RECORD ID</th></tr></thead>
+            <tbody>
+            @foreach (var entry in Model.Entries)
+            {
+                <tr>
+                    <td>@entry.OccurredAtUtc.ToString("dd MMM yyyy, HH:mm")</td>
+                    <td>@(entry.UserName ?? "System")</td>
+                    <td><strong>@entry.Action</strong></td>
+                    <td>@entry.EntityType</td>
+                    <td>@entry.EntityId</td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+    }
+</section>

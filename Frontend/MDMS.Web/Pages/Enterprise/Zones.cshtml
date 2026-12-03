@@ -1,0 +1,37 @@
+@page
+@model MDMS.Web.Pages.Enterprise.ZonesModel
+@{
+    ViewData["Title"] = "Zone management";
+    ViewData["Section"] = "Zone management";
+}
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ORGANISATION", "Zone management", "Service zones registered in the MDMS database."))</div>
+@if (Model.PageError is not null)
+{
+    <div class="demo-banner" role="alert">@Model.PageError</div>
+}
+<section class="panel bills-panel">
+    <div class="panel-heading"><div><h2>Service zones</h2><p>@Model.Zones.Count zones</p></div></div>
+    @if (Model.Zones.Count == 0)
+    {
+        @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No zones found", "Create a zone through the authorized zone management API."))
+    }
+    else
+    {
+        <div class="table-responsive"><table class="data-table">
+            <thead><tr><th>CODE</th><th>ZONE</th><th>CITY</th><th>STATE</th><th>METERS</th><th>STATUS</th></tr></thead>
+            <tbody>
+            @foreach (var zone in Model.Zones)
+            {
+                <tr>
+                    <td><strong>@zone.Code</strong></td>
+                    <td>@zone.Name</td>
+                    <td>@zone.City</td>
+                    <td>@zone.State</td>
+                    <td>@zone.MeterCount</td>
+                    <td>@(zone.IsActive ? "Active" : "Inactive")</td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+    }
+</section>

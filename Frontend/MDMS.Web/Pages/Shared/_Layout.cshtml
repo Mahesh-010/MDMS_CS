@@ -1,11 +1,24 @@
 @{
     var currentRole = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
+    var currentPage = ViewContext.RouteData.Values["page"]?.ToString() ?? "";
     var roleLabel = currentRole switch
     {
         "EndUser" => "End-user",
         "ZoneAdmin" => "Zone Admin",
         "EnterpriseAdmin" => "Enterprise Admin",
         _ => "Account"
+    };
+    var homePage = currentRole switch
+    {
+        "ZoneAdmin" => "/Zone/Dashboard",
+        "EnterpriseAdmin" => "/Enterprise/Dashboard",
+        _ => "/Index"
+    };
+    var notificationsPage = currentRole switch
+    {
+        "ZoneAdmin" => "/Zone/Alerts",
+        "EnterpriseAdmin" => "/Enterprise/Alerts",
+        _ => "/Notifications/Index"
     };
     var displayName = User.Identity?.Name;
     var avatarText = string.IsNullOrWhiteSpace(displayName) ? "U" : displayName[..1].ToUpperInvariant();
@@ -25,21 +38,46 @@
     {
         <div class="app-shell">
             <aside class="sidebar" id="app-sidebar">
-                <a class="brand" asp-page="/Index" aria-label="Meterwise home">
+                <a class="brand" asp-page="@homePage" aria-label="Meterwise home">
                     <span class="brand-mark">M</span><span>meterwise</span>
                 </a>
                 <div class="role-switch" data-role="@currentRole">
                     <span class="avatar avatar-small">@avatarText</span>
                     <span class="role-copy"><strong>@displayName</strong><small>@roleLabel</small></span>
                 </div>
-                <nav class="side-nav" id="role-navigation" aria-label="End-user navigation">
-                    <span class="nav-caption">MY SPACE</span>
-                    <a class="side-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/Index" ? "active" : "")" asp-page="/Index"><span class="nav-icon">⌂</span>Dashboard</a>
-                    <a class="side-link @(ViewContext.RouteData.Values["page"]?.ToString()?.StartsWith("/Bills", StringComparison.Ordinal) == true ? "active" : "")" asp-page="/Bills/Index"><span class="nav-icon">▤</span>Bills &amp; payments</a>
-                    <a class="side-link @(ViewContext.RouteData.Values["page"]?.ToString()?.StartsWith("/MeterData", StringComparison.Ordinal) == true ? "active" : "")" asp-page="/MeterData/Index"><span class="nav-icon">⌁</span>Meter data</a>
-                    <a class="side-link @(ViewContext.RouteData.Values["page"]?.ToString()?.StartsWith("/Notifications", StringComparison.Ordinal) == true ? "active" : "")" asp-page="/Notifications/Index"><span class="nav-icon">♧</span>Notifications<span class="nav-count">2</span></a>
-                    <span class="nav-caption nav-caption-spaced">ACCOUNT</span>
-                    <a class="side-link @(ViewContext.RouteData.Values["page"]?.ToString()?.StartsWith("/Profile", StringComparison.Ordinal) == true ? "active" : "")" asp-page="/Profile/Index"><span class="nav-icon">⚙</span>Profile &amp; settings</a>
+                <nav class="side-nav" aria-label="@roleLabel navigation">
+                    @if (currentRole == "EnterpriseAdmin")
+                    {
+                        <span class="nav-caption">ORGANISATION</span>
+                        <a class="side-link @(currentPage == "/Enterprise/Dashboard" ? "active" : "")" asp-page="/Enterprise/Dashboard"><span class="nav-icon">⌂</span>Dashboard</a>
+                        <a class="side-link @(currentPage == "/Enterprise/Users" ? "active" : "")" asp-page="/Enterprise/Users"><span class="nav-icon">♙</span>User management</a>
+                        <a class="side-link @(currentPage == "/Enterprise/Zones" ? "active" : "")" asp-page="/Enterprise/Zones"><span class="nav-icon">⌖</span>Zone management</a>
+                        <a class="side-link @(currentPage == "/Enterprise/Meters" ? "active" : "")" asp-page="/Enterprise/Meters"><span class="nav-icon">⌁</span>Meter management</a>
+                        <a class="side-link @(currentPage == "/Enterprise/Reports" ? "active" : "")" asp-page="/Enterprise/Reports"><span class="nav-icon">▤</span>Reports &amp; analytics</a>
+                        <a class="side-link @(currentPage == "/Enterprise/Alerts" ? "active" : "")" asp-page="/Enterprise/Alerts"><span class="nav-icon">♧</span>Alerts</a>
+                        <a class="side-link @(currentPage == "/Enterprise/Audit" ? "active" : "")" asp-page="/Enterprise/Audit"><span class="nav-icon">≡</span>Audit logs</a>
+                        <a class="side-link @(currentPage == "/Enterprise/Settings" ? "active" : "")" asp-page="/Enterprise/Settings"><span class="nav-icon">⚙</span>Settings</a>
+                    }
+                    else if (currentRole == "ZoneAdmin")
+                    {
+                        <span class="nav-caption">ZONE OVERVIEW</span>
+                        <a class="side-link @(currentPage == "/Zone/Dashboard" ? "active" : "")" asp-page="/Zone/Dashboard"><span class="nav-icon">⌂</span>Dashboard</a>
+                        <a class="side-link @(currentPage == "/Zone/Meters" || currentPage == "/Zone/MeterDetails" ? "active" : "")" asp-page="/Zone/Meters"><span class="nav-icon">⌖</span>Meter management</a>
+                        <a class="side-link @(currentPage == "/Zone/Users" ? "active" : "")" asp-page="/Zone/Users"><span class="nav-icon">♙</span>User management</a>
+                        <a class="side-link @(currentPage == "/Zone/Reports" ? "active" : "")" asp-page="/Zone/Reports"><span class="nav-icon">▤</span>Reports &amp; analytics</a>
+                        <a class="side-link @(currentPage == "/Zone/Alerts" ? "active" : "")" asp-page="/Zone/Alerts"><span class="nav-icon">♧</span>Alerts</a>
+                        <a class="side-link @(currentPage == "/Zone/Settings" ? "active" : "")" asp-page="/Zone/Settings"><span class="nav-icon">⚙</span>Settings</a>
+                    }
+                    else
+                    {
+                        <span class="nav-caption">MY SPACE</span>
+                        <a class="side-link @(currentPage == "/Index" ? "active" : "")" asp-page="/Index"><span class="nav-icon">⌂</span>Dashboard</a>
+                        <a class="side-link @(currentPage.StartsWith("/Bills", StringComparison.Ordinal) ? "active" : "")" asp-page="/Bills/Index"><span class="nav-icon">▤</span>Bills &amp; payments</a>
+                        <a class="side-link @(currentPage.StartsWith("/MeterData", StringComparison.Ordinal) ? "active" : "")" asp-page="/MeterData/Index"><span class="nav-icon">⌁</span>Meter data</a>
+                        <a class="side-link @(currentPage.StartsWith("/Notifications", StringComparison.Ordinal) ? "active" : "")" asp-page="@notificationsPage"><span class="nav-icon">♧</span>Notifications<span class="nav-count">2</span></a>
+                        <span class="nav-caption nav-caption-spaced">ACCOUNT</span>
+                        <a class="side-link @(currentPage.StartsWith("/Profile", StringComparison.Ordinal) ? "active" : "")" asp-page="/Profile/Index"><span class="nav-icon">⚙</span>Profile &amp; settings</a>
+                    }
                 </nav>
                 <div class="sidebar-bottom">
                     <div class="help-card"><span class="help-icon">?</span><strong>Need a hand?</strong><small>We're here to help.</small><a href="mailto:support@meterwise.example">Contact support <span aria-hidden="true">→</span></a></div>
@@ -54,7 +92,7 @@
                     <div class="breadcrumb-label">My account <span>/</span> @ViewData["Section"]</div>
                     <div class="topbar-actions">
                         <button class="icon-button theme-toggle" type="button" id="theme-toggle" aria-label="Switch color theme" title="Switch color theme">◐</button>
-                        <a class="notification-button" asp-page="/Notifications/Index" aria-label="Notifications">♧<span class="notification-dot"></span></a>
+                        <a class="notification-button" asp-page="@notificationsPage" aria-label="Notifications">♧<span class="notification-dot"></span></a>
                         <span class="topbar-divider"></span>
                         <span class="avatar">@avatarText</span>
                     </div>

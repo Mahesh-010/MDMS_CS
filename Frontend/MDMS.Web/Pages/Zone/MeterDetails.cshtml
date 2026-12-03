@@ -3,43 +3,82 @@
 @{
     ViewData["Title"] = "Meter details";
     ViewData["Section"] = "Meter details";
-    var meter = Model.Meter!;
-    var points = string.Join(" ", Model.Readings.Select((item, index) => $"{24 + index * 74},{130 - item.Current / 2}"));
+    var meter = Model.Meter;
 }
 <a class="back-link" asp-page="/Zone/Meters">← Back to meter management</a>
-<div class="page-heading detail-heading">
-    @await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("METER DETAILS", meter.Id, $"{meter.Owner} · {ZoneDemoData.ZoneName}"))
-    @await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", meter.Status)
-</div>
-<div class="demo-banner"><span aria-hidden="true">ⓘ</span> Preview record — meter data is read-only in this phase.</div>
-<div class="stat-grid compact-stats">
-    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Latest reading", $"{meter.LastReading:N0} kWh", meter.LastReadAt.ToString("dd MMM, HH:mm"), "⌁", "icon-violet", "Meter register"))
-    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("This month", $"{meter.MonthUsage:N0} kWh", "Current billing period", "⌖", "icon-blue", "Energy usage"))
-    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Tariff category", meter.Tariff, $"Installed {meter.InstalledOn.ToString("dd MMM yyyy")}", "₹", "icon-green", "Assigned tariff"))
-</div>
-<div class="content-grid">
-    <section class="panel consumption-panel">
-        <div class="panel-heading"><div><h2>Recent consumption</h2><p>Daily usage compared with the previous period</p></div><span class="chart-legend"><i></i> Current <i class="legend-previous"></i> Previous</span></div>
-        <div class="chart-wrap" role="img" aria-label="Recent meter consumption comparison chart"><div class="chart-y-labels"><span>200</span><span>150</span><span>100</span><span>50</span></div><svg class="consumption-chart" viewBox="0 0 520 150" preserveAspectRatio="none" aria-hidden="true"><path class="chart-gridline" d="M0 22H520 M0 54H520 M0 86H520 M0 118H520"/><polyline class="chart-line" points="@points"/><polyline class="chart-line chart-line-previous" points="@string.Join(" ", Model.Readings.Select((item, index) => $"{24 + index * 74},{130 - item.Previous / 2}"))"/></svg></div>
-        <div class="chart-months">@foreach (var point in Model.Readings) { <span>@point.Period</span> }</div>
+@if (Model.PageError is not null)
+{
+    <div class="demo-banner" role="alert">@Model.PageError</div>
+}
+else if (meter is not null)
+{
+    <div class="page-heading detail-heading">
+        @await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("METER DETAILS", meter.SerialNumber, $"{meter.OwnerName} · {meter.ZoneName}"))
+        @await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", meter.Status)
+    </div>
+    <div class="demo-banner"><span aria-hidden="true">ⓘ</span> @(Model.IsDatabaseRecord ? "Meter details and readings are loaded from MDMS." : "Preview record — meter data is read-only in this phase.")</div>
+    <div class="stat-grid compact-stats">
+        @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", (meter.LatestValueLabel, $"{meter.LatestValue:N1} kWh", meter.LastReadAt?.ToString("dd MMM, HH:mm") ?? "No reading", "⌁", "icon-violet", "Latest stored value"))
+        @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Last 30 days", $"{Model.Last30DayUsage:N1} kWh", "Recorded consumption", "⌖", "icon-blue", "Energy usage"))
+        @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Installed", meter.InstalledOn.ToString("dd MMM yyyy"), meter.Tariff, "₹", "icon-green", "Meter information"))
+    </div>
+    <div class="content-grid">
+        <section class="panel consumption-panel">
+            <div class="panel-heading"><div><h2>Recent consumption</h2><p>Last 7 days compared with the previous 7 days</p></div><span class="chart-legend"><i></i> Current <i class="legend-previous"></i> Previous</span></div>
+            @if (Model.Readings.Count == 0)
+            {
+                <p>No recorded readings are available for this meter.</p>
+            }
+            else
+            {
+                <div class="chart-wrap" role="img" aria-label="Recent meter consumption comparison chart">
+                    <div class="chart-y-labels">
+                        @foreach (var label in Model.ChartAxisLabels)
+                        {
+                            <span>@label.ToString("N1")</span>
+                        }
+                    </div>
+                    <svg class="consumption-chart" viewBox="0 0 520 150" preserveAspectRatio="none" aria-hidden="true">
+                        <path class="chart-gridline" d="M0 20H520 M0 56.7H520 M0 93.3H520 M0 130H520" />
+                        <polyline class="chart-line" points="@Model.CurrentPoints" />
+                        <polyline class="chart-line chart-line-previous" points="@Model.PreviousPoints" />
+                    </svg>
+                </div>
+                <div class="chart-months">
+                    @foreach (var point in Model.Readings)
+                    {
+                        <span>@point.Period</span>
+                    }
+                </div>
+            }
+        </section>
+        <section class="panel">
+            <div class="panel-heading"><div><h2>Meter information</h2><p>Device and service details</p></div></div>
+            <dl class="detail-list">
+                <div><dt>Meter ID</dt><dd><strong>@meter.SerialNumber</strong></dd></div>
+                <div><dt>Owner</dt><dd><strong>@meter.OwnerName</strong></dd></div>
+                <div><dt>Customer ID</dt><dd><strong>@meter.OwnerId</strong></dd></div>
+                <div><dt>Address</dt><dd><strong>@meter.Address</strong></dd></div>
+                <div><dt>Zone</dt><dd><strong>@meter.ZoneName</strong></dd></div>
+                <div><dt>Installed</dt><dd><strong>@meter.InstalledOn.ToString("dd MMM yyyy")</strong></dd></div>
+                <div><dt>Tariff</dt><dd><strong>@meter.Tariff</strong></dd></div>
+            </dl>
+        </section>
+    </div>
+    <section class="panel recent-panel">
+        <div class="panel-heading"><div><h2>Recent readings</h2><p>Stored daily consumption values</p></div></div>
+        @if (Model.RecentReadings.Count == 0)
+        {
+            <p>No recorded readings are available for this meter.</p>
+        }
+        else
+        {
+            <div class="table-responsive"><table class="data-table"><thead><tr><th>DATE</th><th>CONSUMPTION</th><th>SOURCE</th></tr></thead><tbody>
+            @foreach (var reading in Model.RecentReadings)
+            {
+                <tr><td>@reading.Date.ToString("dd MMM yyyy")</td><td>@reading.ConsumptionKwh.ToString("N1") kWh</td><td>@(Model.IsDatabaseRecord ? "Stored reading" : "Preview value")</td></tr>
+            }
+            </tbody></table></div>
+        }
     </section>
-    <section class="panel">
-        <div class="panel-heading"><div><h2>Meter information</h2><p>Device and service details</p></div></div>
-        <dl class="detail-list">
-            <div><dt>Meter ID</dt><dd><strong>@meter.Id</strong></dd></div><div><dt>Owner</dt><dd><strong>@meter.Owner</strong></dd></div>
-            <div><dt>Customer ID</dt><dd><strong>@meter.OwnerId</strong></dd></div><div><dt>Address</dt><dd><strong>@meter.Address</strong></dd></div>
-            <div><dt>Zone</dt><dd><strong>@ZoneDemoData.ZoneName</strong></dd></div><div><dt>Installed</dt><dd><strong>@meter.InstalledOn.ToString("dd MMM yyyy")</strong></dd></div>
-            <div><dt>Tariff</dt><dd><strong>@meter.Tariff</strong></dd></div>
-        </dl>
-    </section>
-</div>
-<section class="panel recent-panel">
-    <div class="panel-heading"><div><h2>Recent readings</h2><p>Meter register and energy difference</p></div></div>
-    <div class="table-responsive"><table class="data-table"><thead><tr><th>DATE</th><th>READING</th><th>CONSUMPTION</th><th>NOTES</th></tr></thead><tbody>
-    @for (var index = 0; index < Model.Readings.Count; index++)
-    {
-        var reading = Model.Readings[index];
-        <tr><td>@DateTime.Today.AddDays(-index).ToString("dd MMM yyyy")</td><td>@(meter.LastReading - index * 12) kWh</td><td>@reading.Current kWh</td><td>Automated reading received</td></tr>
-    }
-    </tbody></table></div>
-</section>
+}

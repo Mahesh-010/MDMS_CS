@@ -2,6 +2,7 @@ using MDMS.Application.Abstractions;
 using MDMS.Domain.Entities;
 using MDMS.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace MDMS.Infrastructure.Repositories;
 
@@ -21,9 +22,24 @@ public sealed class UserRepository(MdmsDbContext dbContext) : IUserRepository
             .OrderBy(user => user.FullName)
             .ToListAsync(cancellationToken);
 
-    public async Task AddAsync(AppUser user, CancellationToken cancellationToken)
+    public async Task<bool> TryAddAsync(AppUser user, CancellationToken cancellationToken)
     {
         await dbContext.Users.AddAsync(user, cancellationToken);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                ConstraintName: "IX_Users_Email"
+            })
+        {
+            dbContext.Entry(user).State = EntityState.Detached;
+            return false;
+        }
     }
 
     public Task SaveChangesAsync(CancellationToken cancellationToken) =>
