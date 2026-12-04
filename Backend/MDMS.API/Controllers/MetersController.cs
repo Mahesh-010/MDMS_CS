@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Security.Claims;
 using System.Text;
+using MDMS.Application.Common;
 using MDMS.Domain.Entities;
 using MDMS.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
@@ -35,7 +36,7 @@ public sealed class MetersController(MdmsDbContext dbContext) : ControllerBase
         var csv = new StringBuilder("Meter ID,Customer,Zone,Address,Status,Installed On\r\n");
         foreach (var row in records)
         {
-            csv.AppendJoin(',', Csv(row.SerialNumber), Csv(row.Owner), Csv(row.Zone), Csv(row.Address), Csv(row.Status), Csv(row.InstalledOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))).Append("\r\n");
+            csv.Append(CsvWriter.Row(row.SerialNumber, row.Owner, row.Zone, row.Address, row.Status, row.InstalledOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))).Append("\r\n");
         }
         return File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv.ToString())).ToArray(), "text/csv; charset=utf-8", "meters.csv");
     }
@@ -62,12 +63,6 @@ public sealed class MetersController(MdmsDbContext dbContext) : ControllerBase
         await dbContext.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Ok(new BulkMeterDeactivationResponse(ids.Length, changed, ids.Length - changed));
-    }
-
-    private static string Csv(string value)
-    {
-        var safe = value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r' ? "'" + value : value;
-        return "\"" + safe.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
     }
 
     [HttpGet]

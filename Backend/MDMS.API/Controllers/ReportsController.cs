@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Claims;
 using System.Text;
+using MDMS.Application.Common;
 using MDMS.Domain.Entities;
 using MDMS.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
@@ -24,9 +25,8 @@ public sealed class ReportsController(MdmsDbContext dbContext) : ControllerBase
         if (export.Rows is null) return NotFound();
         var csv = new StringBuilder("Date,Zone,Meter ID,Consumption (kWh)\r\n");
         foreach (var row in export.Rows)
-            csv.Append(Csv(row.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))).Append(',')
-                .Append(Csv(row.ZoneName)).Append(',').Append(Csv(row.MeterSerial)).Append(',')
-                .Append(row.ConsumptionKwh.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
+            csv.Append(CsvWriter.Row(row.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), row.ZoneName,
+                row.MeterSerial, row.ConsumptionKwh.ToString(CultureInfo.InvariantCulture))).Append("\r\n");
         return File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv.ToString())).ToArray(), "text/csv; charset=utf-8", "consumption-report.csv");
     }
 
@@ -81,12 +81,6 @@ public sealed class ReportsController(MdmsDbContext dbContext) : ControllerBase
         var context = zoneId is Guid zid ? await dbContext.Zones.Where(zone => zone.Id == zid).Select(zone => zone.Name).SingleOrDefaultAsync(ct) ?? "Selected zone" : "All permitted zones";
         if (meterId.HasValue) context += $" · Meter {readings.FirstOrDefault()?.SerialNumber ?? "selected meter"}";
         return new ExportResult(null, readings.Select(row => new ExportRow(DateOnly.FromDateTime(row.ReadAtUtc.UtcDateTime), row.ZoneName, row.SerialNumber, row.ConsumptionKwh)).ToArray(), context);
-    }
-
-    private static string Csv(string value)
-    {
-        var safe = value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r' ? "'" + value : value;
-        return "\"" + safe.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
     }
 
     [HttpGet("usage")]

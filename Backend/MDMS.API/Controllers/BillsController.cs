@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using MDMS.Application.Common;
 using MDMS.Domain.Entities;
 using MDMS.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
@@ -13,18 +14,30 @@ namespace MDMS.API.Controllers;
 public sealed class BillsController(MdmsDbContext dbContext) : ControllerBase
 {
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<BillResponse>>> GetBills(
+    public async Task<ActionResult<PagedResult<BillResponse>>> GetBills(
         [FromQuery] string? status,
-        CancellationToken cancellationToken)
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 5,
+        CancellationToken cancellationToken = default)
     {
+        if (page < 1 || pageSize is < 1 or > 100)
+            return BadRequest(new { message = "Page must be positive and pageSize must be between 1 and 100." });
+        if (!string.IsNullOrWhiteSpace(status) && status is not ("Paid" or "Due" or "Overdue"))
+            return BadRequest(new { message = "Choose Paid, Due, or Overdue for bill status." });
         var query = ApplyUserScope(dbContext.Bills.AsNoTracking());
         if (!string.IsNullOrWhiteSpace(status))
         {
             query = query.Where(bill => bill.Status == status);
         }
 
+        var totalCount = await query.CountAsync(cancellationToken);
+        var totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)pageSize));
+        var selectedPage = Math.Min(page, totalPages);
         var bills = await query
             .OrderByDescending(bill => bill.PeriodEnd)
+            .ThenBy(bill => bill.Id)
+            .Skip((selectedPage - 1) * pageSize)
+            .Take(pageSize)
             .Select(bill => new BillResponse(
                 bill.Id,
                 bill.MeterId,
@@ -38,7 +51,7 @@ public sealed class BillsController(MdmsDbContext dbContext) : ControllerBase
                 bill.Status))
             .ToListAsync(cancellationToken);
 
-        return Ok(bills);
+        return Ok(new PagedResult<BillResponse>(bills, selectedPage, pageSize, totalCount));
     }
 
     [HttpGet("{id:guid}")]
