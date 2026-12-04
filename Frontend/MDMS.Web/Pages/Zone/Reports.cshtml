@@ -7,7 +7,7 @@
 }
 <div class="page-heading">
     @await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ZONE OPERATIONS", "Reports & analytics", $"Energy usage trends for {Model.ZoneName}."))
-    <div class="d-flex gap-2"><a class="button button-outline" asp-page-handler="ConsumptionCsv" asp-route-period="@Model.Period" asp-route-meterId="@Model.MeterId">Export CSV</a><a class="button button-primary" asp-page-handler="ConsumptionPdf" asp-route-period="@Model.Period" asp-route-meterId="@Model.MeterId">Download PDF</a></div>
+    <div class="d-flex gap-2"><a class="button button-outline" asp-page-handler="ConsumptionCsv" asp-route-period="@Model.Period" asp-route-meterId="@Model.MeterId" asp-route-from="@Model.From.ToString("yyyy-MM-dd")" asp-route-to="@Model.To.ToString("yyyy-MM-dd")">Export CSV</a><a class="button button-primary" asp-page-handler="ConsumptionPdf" asp-route-period="@Model.Period" asp-route-meterId="@Model.MeterId" asp-route-from="@Model.From.ToString("yyyy-MM-dd")" asp-route-to="@Model.To.ToString("yyyy-MM-dd")">Download PDF</a></div>
 </div>
 @if (Model.PageError is not null)
 {
@@ -34,10 +34,14 @@ else
             </select>
             <label class="visually-hidden" for="period-filter">Date range</label>
             <select class="select-control" id="period-filter" name="period" onchange="this.form.submit()">
-                <option value="week" selected="@(Model.Period == "week")">Last 7 days</option>
-                <option value="month" selected="@(Model.Period == "month")">Last 30 days</option>
-                <option value="quarter" selected="@(Model.Period == "quarter")">Last 90 days</option>
+                <option value="day" selected="@(Model.Period == "day")">Day buckets</option>
+                <option value="week" selected="@(Model.Period == "week")">Week buckets</option>
+                <option value="month" selected="@(Model.Period == "month")">Month buckets</option>
+                <option value="year" selected="@(Model.Period == "year")">Year bucket</option>
             </select>
+            <label class="visually-hidden" for="from-date">From date</label><input type="date" id="from-date" name="from" value="@Model.From.ToString("yyyy-MM-dd")" />
+            <label class="visually-hidden" for="to-date">To date</label><input type="date" id="to-date" name="to" value="@Model.To.ToString("yyyy-MM-dd")" />
+            <button type="submit" class="button button-outline">Apply</button>
         </form>
     </div>
     <div class="chart-legend"><i></i> Current period <i class="legend-previous"></i> Previous period</div>

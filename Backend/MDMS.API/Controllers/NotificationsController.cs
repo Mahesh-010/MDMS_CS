@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using MDMS.Domain.Entities;
+using MDMS.Application.Authentication;
 using MDMS.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -56,7 +57,7 @@ public sealed record NotificationPage(IReadOnlyList<NotificationItem> Items, int
 [ApiController]
 [Route("api/settings")]
 [Authorize]
-public sealed class AccountSettingsController(MdmsDbContext db) : ControllerBase
+public sealed class AccountSettingsController(MdmsDbContext db, IPasswordHashService passwordHashService) : ControllerBase
 {
     [HttpGet("profile")]
     public async Task<ActionResult<ProfileSettingsResponse>> GetProfile(CancellationToken ct)
@@ -87,6 +88,59 @@ public sealed class AccountSettingsController(MdmsDbContext db) : ControllerBase
         return NoContent();
     }
 
+    [HttpPut("password")]
+    public async Task<IActionResult> ChangePassword(ChangePasswordRequest request, CancellationToken ct)
+    {
+        if (!CurrentUserId(out var id)) return Unauthorized();
+        var user = await db.Users.SingleOrDefaultAsync(item => item.Id == id, ct);
+        if (user is null) return NotFound();
+
+        var errors = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        void AddError(string field, string message)
+        {
+            if (!errors.TryGetValue(field, out var fieldErrors))
+            {
+                fieldErrors = [];
+                errors[field] = fieldErrors;
+            }
+            fieldErrors.Add(message);
+        }
+
+        var currentPasswordMatches = passwordHashService.VerifyPassword(user, user.PasswordHash, request.CurrentPassword);
+        if (!currentPasswordMatches) AddError(nameof(request.CurrentPassword), "The current password is incorrect.");
+
+        foreach (var policyError in PasswordPolicyValidator.Validate(request.NewPassword))
+            AddError(nameof(request.NewPassword), policyError);
+        if (!string.Equals(request.NewPassword, request.ConfirmPassword, StringComparison.Ordinal))
+            AddError(nameof(request.ConfirmPassword), "The confirmation password does not match.");
+        if (currentPasswordMatches
+            && passwordHashService.VerifyPassword(user, user.PasswordHash, request.NewPassword))
+            AddError(nameof(request.NewPassword), "Choose a password different from your current password.");
+
+        if (errors.Count > 0)
+        {
+            return BadRequest(new
+            {
+                errors = errors.ToDictionary(pair => char.ToLowerInvariant(pair.Key[0]) + pair.Key[1..], pair => pair.Value.ToArray())
+            });
+        }
+
+        user.PasswordHash = passwordHashService.HashPassword(user, request.NewPassword);
+        user.ConcurrencyStamp = Guid.NewGuid();
+        db.AuditLogs.Add(new AuditLog
+        {
+            UserId = user.Id,
+            ZoneId = user.ZoneId,
+            Action = "ChangePassword",
+            EntityType = nameof(AppUser),
+            EntityId = user.Id.ToString(),
+            Outcome = "Success",
+            Details = "The user changed their account password."
+        });
+        await db.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
     private bool CurrentUserId(out Guid id) => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out id);
 }
 
@@ -97,4 +151,11 @@ public sealed record UpdateProfileSettingsRequest
     [Phone, StringLength(32)] public string? Phone { get; init; }
     public bool EmailNotifications { get; init; }
     public bool SmsNotifications { get; init; }
+}
+
+public sealed class ChangePasswordRequest
+{
+    [Required] public string CurrentPassword { get; init; } = "";
+    [Required] public string NewPassword { get; init; } = "";
+    [Required] public string ConfirmPassword { get; init; } = "";
 }

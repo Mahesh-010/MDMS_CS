@@ -69,6 +69,7 @@ public sealed class MetersController(MdmsDbContext dbContext) : ControllerBase
     public async Task<ActionResult<IReadOnlyList<MeterResponse>>> GetMeters(
         [FromQuery] string? search,
         [FromQuery] string? status,
+        [FromQuery] Guid? zoneId = null,
         [FromQuery] int? page = null,
         [FromQuery] int? pageSize = null,
         [FromQuery] string sortBy = "serialNumber",
@@ -89,6 +90,7 @@ public sealed class MetersController(MdmsDbContext dbContext) : ControllerBase
             return BadRequest(new { message = "Choose an allowed sort field and asc or desc direction." });
         }
         var query = ApplyZoneScope(dbContext.Meters.AsNoTracking());
+        if (zoneId is Guid requestedZoneId) query = query.Where(meter => meter.ZoneId == requestedZoneId);
         if (!string.IsNullOrWhiteSpace(status)
             && status is not ("Active" or "Pending" or "Deactivated"))
         {

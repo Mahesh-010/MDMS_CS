@@ -8,7 +8,7 @@
             <tr data-filter-value="@row.FilterValue">
                 @foreach (var cell in row.Cells)
                 {
-                    <td>@cell</td>
+                    <td>@if (cell is Microsoft.AspNetCore.Html.IHtmlContent html) { @html } else { @cell }</td>
                 }
             </tr>
         }

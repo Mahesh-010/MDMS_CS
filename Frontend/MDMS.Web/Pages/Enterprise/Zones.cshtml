@@ -4,34 +4,42 @@
     ViewData["Title"] = "Zone management";
     ViewData["Section"] = "Zone management";
 }
-<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ORGANISATION", "Zone management", "Service zones registered in the MDMS database."))</div>
-@if (Model.PageError is not null)
-{
-    <div class="demo-banner" role="alert">@Model.PageError</div>
-}
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ORGANISATION", "Zone management", "Manage service zones, their administrators and coverage."))</div>
+@if (Model.PageError is not null) { <div class="demo-banner" role="alert">@Model.PageError</div> }
+@await Html.PartialAsync("/Pages/Shared/_Toast.cshtml", Model.ToastMessage)
 <section class="panel bills-panel">
-    <div class="panel-heading"><div><h2>Service zones</h2><p>@Model.Zones.Count zones</p></div></div>
-    @if (Model.Zones.Count == 0)
-    {
-        @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No zones found", "Create a zone through the authorized zone management API."))
+    <div class="panel-heading"><div><h2>Service zones</h2><p>@Model.TotalCount zones</p></div><button class="btn btn-primary" type="button" onclick="openZoneForm()">Add zone</button></div>
+    <form method="get" class="filter-form table-filter-form"><label>Search<input name="search" value="@Model.Search" placeholder="Code, name, or location"/></label><label>Name<input name="name" value="@Model.NameFilter" placeholder="Zone name"/></label><label>Location<input name="location" value="@Model.LocationFilter" placeholder="City, state, pincode"/></label><label>Status<select name="status" class="select-control"><option value="">All statuses</option><option value="active" selected="@(Model.StatusFilter == "active")">Active</option><option value="inactive" selected="@(Model.StatusFilter == "inactive")">Inactive</option></select></label><button class="button button-outline" type="submit">Apply filters</button></form>
+    @if (Model.Zones.Count == 0) { @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No zones found", "Create the first service zone.")) }
+    else {
+        <div class="table-responsive"><table class="data-table"><thead><tr><th>CODE / ZONE</th><th>LOCATION</th><th>ADMIN</th><th>METERS</th><th>CUSTOMERS</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody>
+        @foreach (var z in Model.Zones) {
+            <tr><td><strong>@z.Code</strong><br/><a asp-page="/Enterprise/ZoneDetails" asp-route-id="@z.Id">@z.Name</a></td><td>@z.City, @z.State<br/>@z.Pincode</td><td>@(z.AdminName ?? "Unassigned")</td><td>@z.MeterCount</td><td>@z.CustomerCount</td><td>@(z.IsActive ? "Active" : "Inactive")</td>
+                <td><button class="btn btn-sm btn-outline-primary" type="button" data-zone='@System.Text.Json.JsonSerializer.Serialize(z, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))' onclick="editZone(this)">Edit</button>
+                    <form method="post" asp-page-handler="ToggleStatus" asp-route-page="@Model.CurrentPage" asp-route-search="@Model.Search" asp-route-name="@Model.NameFilter" asp-route-location="@Model.LocationFilter" asp-route-status="@Model.StatusFilter" class="d-inline" onsubmit="return confirmZoneStatus(event, '@z.Id', @(z.IsActive.ToString().ToLowerInvariant()), @z.MeterCount, '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(z.Name))')">
+                        <input type="hidden" name="ZoneId" value="@z.Id"/><input type="hidden" name="IsActive" value="@(!z.IsActive)"/><button class="btn btn-sm btn-outline-secondary" type="submit">@(z.IsActive ? "Deactivate" : "Activate")</button>
+                    </form>
+                </td>
+            </tr>
+        }
+        </tbody></table></div>
     }
-    else
-    {
-        <div class="table-responsive"><table class="data-table">
-            <thead><tr><th>CODE</th><th>ZONE</th><th>CITY</th><th>STATE</th><th>METERS</th><th>STATUS</th></tr></thead>
-            <tbody>
-            @foreach (var zone in Model.Zones)
-            {
-                <tr>
-                    <td><strong>@zone.Code</strong></td>
-                    <td>@zone.Name</td>
-                    <td>@zone.City</td>
-                    <td>@zone.State</td>
-                    <td>@zone.MeterCount</td>
-                    <td>@(zone.IsActive ? "Active" : "Inactive")</td>
-                </tr>
-            }
-            </tbody>
-        </table></div>
-    }
+    @await Html.PartialAsync("/Pages/Shared/_Pagination.cshtml", new MDMS.Web.Models.PaginationViewModel("/Enterprise/Zones", Model.CurrentPage, Model.TotalPages, Model.TotalCount, MDMS.Web.Pages.Enterprise.ZonesModel.PageSize, "zones", new Dictionary<string, string> { ["search"] = Model.Search, ["name"] = Model.NameFilter, ["location"] = Model.LocationFilter, ["status"] = Model.StatusFilter }))
 </section>
+<dialog id="zone-form-dialog" class="mdms-dialog"><form method="post" asp-page-handler="Save" id="zone-form">
+    <div class="panel-heading"><div><h2 id="zone-form-title">Add zone</h2><p>Zone identity and coverage coordinates</p></div><button type="button" aria-label="Close" onclick="document.getElementById('zone-form-dialog').close()">×</button></div>
+    <div asp-validation-summary="All" class="text-danger"></div>
+    <input type="hidden" asp-for="Input.Id"/><input type="hidden" asp-for="Input.ConcurrencyStamp"/><input type="hidden" asp-for="Input.IsActive"/>
+    <div class="form-grid"><label>Code<input asp-for="Input.Code" required maxlength="32"/></label><label>Zone name<input asp-for="Input.Name" required maxlength="160"/></label>
+    <label>Assigned Zone Admin<select asp-for="Input.AdminId"><option value="">Unassigned</option>@foreach (var admin in Model.Admins) { <option value="@admin.Id">@admin.FullName (@admin.Email)</option> }@if (Model.Input.AdminId is Guid currentAdminId && !Model.Admins.Any(admin => admin.Id == currentAdminId)) { var currentAdminName = Model.Zones.FirstOrDefault(zone => zone.Id == Model.Input.Id)?.AdminName ?? "Currently assigned Zone Admin"; <option value="@currentAdminId">@currentAdminName (currently assigned)</option> }</select></label>
+    <label>Location / city<input asp-for="Input.City" required maxlength="120"/></label><label>State<input asp-for="Input.State" required maxlength="120"/></label><label>Pincode<input asp-for="Input.Pincode" required pattern="[0-9]{6}" maxlength="6" inputmode="numeric"/></label>
+    <label>Description<input asp-for="Input.Description" maxlength="500"/></label><label>Latitude<input asp-for="Input.Latitude" type="number" min="-90" max="90" step="any"/></label><label>Longitude<input asp-for="Input.Longitude" type="number" min="-180" max="180" step="any"/></label></div>
+    <div class="dialog-actions"><button class="btn btn-primary" type="submit">Save zone</button><button class="btn btn-outline-secondary" type="button" onclick="document.getElementById('zone-form-dialog').close()">Cancel</button></div>
+</form></dialog>
+@await Html.PartialAsync("/Pages/Shared/_ConfirmDialog.cshtml")
+@section Scripts { <script>
+function openZoneForm(){const f=document.getElementById('zone-form');f.reset();document.getElementById('Input_Id').value='';document.getElementById('Input_ConcurrencyStamp').value='00000000-0000-0000-0000-000000000000';document.getElementById('Input_IsActive').value='true';document.getElementById('zone-form-title').textContent='Add zone';document.getElementById('zone-form-dialog').showModal();}
+function editZone(button){const z=JSON.parse(button.dataset.zone);openZoneForm();for(const k of ['Id','Code','Name','City','State','Pincode','Description','Latitude','Longitude','AdminId','ConcurrencyStamp','IsActive']){const e=document.getElementById('Input_'+k);if(e)e.value=z[k]??'';}const admin=document.getElementById('Input_AdminId');if(z.adminId&&!admin.querySelector('option[value="'+z.adminId+'"]')){const option=document.createElement('option');option.value=z.adminId;option.textContent=z.adminName+' (currently assigned)';admin.appendChild(option);}document.getElementById('zone-form-title').textContent='Edit zone';}
+function confirmZoneStatus(event,id,isActive,count,name){event.preventDefault();const form=event.currentTarget;showConfirmDialog((isActive?'Deactivate':'Activate')+' '+name+'?', 'This zone has '+count+' meters. Continue?',()=>form.submit());return false;}
+</script> }
+@if (ViewData["OpenZoneForm"] is true) { <script>document.addEventListener('DOMContentLoaded',()=>document.getElementById('zone-form-dialog').showModal());</script> }

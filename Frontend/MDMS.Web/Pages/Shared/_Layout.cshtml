@@ -76,7 +76,7 @@
                         <a class="side-link @(currentPage == "/Index" ? "active" : "")" asp-page="/Index"><span class="nav-icon">⌂</span>Dashboard</a>
                         <a class="side-link @(currentPage.StartsWith("/Bills", StringComparison.Ordinal) ? "active" : "")" asp-page="/Bills/Index"><span class="nav-icon">▤</span>Bills &amp; payments</a>
                         <a class="side-link @(currentPage.StartsWith("/MeterData", StringComparison.Ordinal) ? "active" : "")" asp-page="/MeterData/Index"><span class="nav-icon">⌁</span>Meter data</a>
-                        <a class="side-link @(currentPage.StartsWith("/Notifications", StringComparison.Ordinal) ? "active" : "")" asp-page="@notificationsPage"><span class="nav-icon">♧</span>Notifications<span class="nav-count">2</span></a>
+                        <a class="side-link @(currentPage.StartsWith("/Notifications", StringComparison.Ordinal) ? "active" : "")" asp-page="@notificationsPage"><span class="nav-icon">♧</span>Notifications</a>
                         <span class="nav-caption nav-caption-spaced">ACCOUNT</span>
                         <a class="side-link @(currentPage.StartsWith("/Profile", StringComparison.Ordinal) ? "active" : "")" asp-page="/Profile/Index"><span class="nav-icon">⚙</span>Profile &amp; settings</a>
                     }
@@ -94,7 +94,7 @@
                     <div class="breadcrumb-label">My account <span>/</span> @ViewData["Section"]</div>
                     <div class="topbar-actions">
                         <button class="icon-button theme-toggle" type="button" id="theme-toggle" aria-label="Switch color theme" title="Switch color theme">◐</button>
-                        <a class="notification-button" asp-page="@notificationsPage" aria-label="Notifications">♧<span class="notification-dot"></span></a>
+                        @await Component.InvokeAsync("NotificationBell")
                         <span class="topbar-divider"></span>
                         <span class="avatar">@avatarText</span>
                     </div>

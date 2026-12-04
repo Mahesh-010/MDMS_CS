@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Security.Claims;
 using MDMS.API.Services;
 using MDMS.Application.Authentication;
+using MDMS.Application.Common;
 using MDMS.Domain.Entities;
 using MDMS.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
@@ -26,7 +27,7 @@ public sealed class ZoneCustomersController(
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<ZoneCustomerResponse>> CreateCustomer(
         CreateZoneCustomerRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken = default)
     {
         if (!User.IsInRole(nameof(UserRole.ZoneAdmin)))
         {
@@ -85,10 +86,29 @@ public sealed class ZoneCustomersController(
     }
 
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<ZoneCustomerResponse>>> GetCustomers(
+    public async Task<ActionResult<PagedResult<ZoneCustomerResponse>>> GetCustomers(
         [FromQuery] Guid? zoneId,
-        CancellationToken cancellationToken)
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 25,
+        [FromQuery] string? search = null,
+        [FromQuery] string? name = null,
+        [FromQuery] string? email = null,
+        [FromQuery] string? status = null,
+        [FromQuery] string sortBy = "name",
+        [FromQuery] string sortDirection = "asc",
+        CancellationToken cancellationToken = default)
     {
+        if (!PagedQuery.Valid(page, pageSize)) return BadRequest(new { message = "Page must be positive and pageSize must be between 1 and 100." });
+        status = status?.ToLowerInvariant();
+        if (status is not (null or "active" or "inactive")) return BadRequest(new { message = "Choose active or inactive for customer status." });
+        var sort = sortBy.ToLowerInvariant();
+        var direction = sortDirection.ToLowerInvariant();
+        var desc = direction == "desc";
+        if (direction is not ("asc" or "desc"))
+            return BadRequest(new { message = "Choose asc or desc for sortDirection." });
+        if (sort is not ("name" or "email" or "status" or "zone" or "metercount"))
+            return BadRequest(new { message = "Choose name, email, status, zone, or meterCount for sortBy." });
+
         Guid? scopedZoneId = zoneId;
         var query = dbContext.Users
             .AsNoTracking()
@@ -114,8 +134,44 @@ public sealed class ZoneCustomersController(
             return Forbid();
         }
 
-        var customers = await query
-            .OrderBy(user => user.FullName)
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var pattern = PagedQuery.ContainsPattern(search.Trim());
+            query = query.Where(user => EF.Functions.ILike(user.FullName, pattern, "\\") || EF.Functions.ILike(user.Email, pattern, "\\"));
+        }
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            var pattern = PagedQuery.ContainsPattern(name.Trim());
+            query = query.Where(user => EF.Functions.ILike(user.FullName, pattern, "\\"));
+        }
+        if (!string.IsNullOrWhiteSpace(email))
+        {
+            var pattern = PagedQuery.ContainsPattern(email.Trim());
+            query = query.Where(user => EF.Functions.ILike(user.Email, pattern, "\\"));
+        }
+        if (status is not null) query = query.Where(user => user.IsActive == (status == "active"));
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var selectedPage = PagedQuery.SelectedPage(page, pageSize, totalCount);
+        var sorted = (sort, desc) switch
+        {
+            ("name", false) => query.OrderBy(user => user.FullName),
+            ("name", true) => query.OrderByDescending(user => user.FullName),
+            ("email", false) => query.OrderBy(user => user.Email),
+            ("email", true) => query.OrderByDescending(user => user.Email),
+            ("status", false) => query.OrderBy(user => user.IsActive),
+            ("status", true) => query.OrderByDescending(user => user.IsActive),
+            ("zone", false) => query.OrderBy(user => user.Zone == null ? "" : user.Zone.Name),
+            ("zone", true) => query.OrderByDescending(user => user.Zone == null ? "" : user.Zone.Name),
+            ("metercount", false) => query.OrderBy(user => user.Meters.Count(meter => scopedZoneId == null || meter.ZoneId == scopedZoneId)),
+            ("metercount", true) => query.OrderByDescending(user => user.Meters.Count(meter => scopedZoneId == null || meter.ZoneId == scopedZoneId)),
+            _ => query.OrderBy(user => user.FullName)
+        };
+
+        var customers = await sorted
+            .ThenBy(user => user.Id)
+            .Skip((selectedPage - 1) * pageSize)
+            .Take(pageSize)
             .Select(user => new ZoneCustomerResponse(
                 user.Id,
                 user.FullName,
@@ -131,7 +187,7 @@ public sealed class ZoneCustomersController(
                     : user.Meters.Count(meter => meter.ZoneId == scopedZoneId)))
             .ToListAsync(cancellationToken);
 
-        return Ok(customers);
+        return Ok(new PagedResult<ZoneCustomerResponse>(customers, selectedPage, pageSize, totalCount));
     }
 
     [HttpPatch("{id:guid}/status")]

@@ -7,12 +7,15 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using MDMS.Web.Services.ApiClient;
 
 namespace MDMS.Web.Pages;
 
 public sealed class IndexModel(
     IHttpClientFactory httpClientFactory,
-    ILogger<IndexModel> logger) : PageModel
+    ILogger<IndexModel> logger,
+    IEndUserApiClient endUserApi,
+    IBillsApiClient billsApi) : PageModel
 {
     public int Months { get; private set; } = 12;
     public string FirstName => User.Identity?.Name?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "there";
@@ -20,6 +23,8 @@ public sealed class IndexModel(
     public string ChartPoints { get; private set; } = "";
     public decimal TotalUsage => Usage.Sum(item => item.ConsumptionKwh);
     public string? PageError { get; private set; }
+    public EndUserDashboard? Dashboard { get; private set; }
+    public IReadOnlyList<BillRow> RecentBills { get; private set; } = [];
 
     public async Task<IActionResult> OnGetAsync(int months = 12, CancellationToken cancellationToken = default)
     {
@@ -33,6 +38,8 @@ public sealed class IndexModel(
 
         try
         {
+            Dashboard = await endUserApi.GetDashboardAsync(cancellationToken);
+            RecentBills = (await billsApi.GetBillsAsync(null, null, "periodEnd", "desc", 1, cancellationToken)).Items.Take(3).ToArray();
             using var client = httpClientFactory.CreateClient("MdmsApi");
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
             using var response = await client.GetAsync($"api/reports/usage?months={Months}", cancellationToken);
@@ -58,6 +65,21 @@ public sealed class IndexModel(
         {
             logger.LogError(exception, "The MDMS API could not load end-user usage history.");
             PageError = "Your usage history is temporarily unavailable.";
+            return Page();
+        }
+        catch (ApiClientException exception) when (exception.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            return RedirectToPage("/Auth/Login");
+        }
+        catch (ApiClientException exception) when (exception.StatusCode == HttpStatusCode.Forbidden)
+        {
+            return RedirectToPage("/Errors/AccessDenied");
+        }
+        catch (ApiClientException exception)
+        {
+            logger.LogWarning(exception, "The end-user API could not load the dashboard.");
+            PageError = "Your account summary is temporarily unavailable.";
             return Page();
         }
         catch (JsonException exception)

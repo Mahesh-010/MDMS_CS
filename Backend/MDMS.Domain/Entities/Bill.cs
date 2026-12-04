@@ -8,7 +8,8 @@ public sealed class Bill
     public DateOnly PeriodStart { get; set; }
     public DateOnly PeriodEnd { get; set; }
     public DateOnly DueDate { get; set; }
+    public DateOnly? PaidOn { get; set; }
     public decimal AmountInr { get; set; }
-    public string Status { get; set; } = "Due";
+    public string Status { get; set; } = "Pending";
     public ICollection<BillDay> Days { get; set; } = new List<BillDay>();
 }

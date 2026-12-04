@@ -1,0 +1,5 @@
+@model string?
+@if (!string.IsNullOrWhiteSpace(Model))
+{
+    <div class="mdms-toast" role="status" aria-live="polite">@Model</div>
+}

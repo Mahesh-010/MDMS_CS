@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
+using System.Text.Json;
 
 namespace MDMS.Web.Pages.Enterprise;
 
@@ -9,10 +10,33 @@ public sealed class ReportsModel(
     ILogger<ReportsModel> logger) : EnterpriseApiPageModel(httpClientFactory, logger)
 {
     public ReportEntry? Summary { get; private set; }
-
-    public async Task OnGetAsync(CancellationToken cancellationToken)
+    public string Period { get; private set; } = "month";
+    public int Year { get; private set; } = DateTime.UtcNow.Year;
+    public ZoneComparisonResponse? Comparison { get; private set; }
+    public UserStatusEntry? UserStatus { get; private set; }
+    public string ComparisonChartJson => JsonSerializer.Serialize(new
     {
+        labels = Comparison?.Labels ?? [],
+        datasets = Comparison?.Series.Select((series, index) => new
+        {
+            label = series.Zone,
+            data = series.Values,
+            backgroundColor = new[] { "#6d5ce8", "#22a06b", "#f0a33a", "#3484d8", "#d65e7b", "#27a6a1", "#8c63c7", "#75808d" }[index % 8]
+        })
+    });
+    public string UserStatusChartJson => JsonSerializer.Serialize(new
+    {
+        labels = new[] { "Active", "Deactivated" },
+        values = new[] { UserStatus?.Active ?? 0, UserStatus?.Deactivated ?? 0 }
+    });
+
+    public async Task OnGetAsync(int? year = null, string? period = null, CancellationToken cancellationToken = default)
+    {
+        Year = year is >= 2000 && year <= DateTime.UtcNow.Year ? year.Value : DateTime.UtcNow.Year;
+        Period = period is "week" or "month" or "year" ? period : "month";
         Summary = await GetApiAsync<ReportEntry>("api/reports/summary", cancellationToken);
+        Comparison = await GetApiAsync<ZoneComparisonResponse>($"api/reports/zone-comparison?period={Period}", cancellationToken);
+        UserStatus = await GetApiAsync<UserStatusEntry>($"api/reports/user-status?year={Year}", cancellationToken);
     }
 
     public async Task<IActionResult> OnGetConsumptionCsvAsync(CancellationToken cancellationToken) =>
@@ -54,4 +78,8 @@ public sealed class ReportsModel(
         int OpenAlertCount,
         DateOnly From,
         DateOnly To);
+
+    public sealed record ZoneComparisonResponse(IReadOnlyList<string> Labels, IReadOnlyList<ZoneComparisonSeries> Series);
+    public sealed record ZoneComparisonSeries(string Zone, IReadOnlyList<decimal> Values);
+    public sealed record UserStatusEntry(int Year, int Active, int Deactivated);
 }

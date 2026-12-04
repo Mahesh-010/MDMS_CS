@@ -192,6 +192,7 @@ public sealed class MdmsDbContext(DbContextOptions<MdmsDbContext> options) : DbC
             entity.Property(job => job.FileName).HasMaxLength(260).IsRequired();
             entity.Property(job => job.Status).HasMaxLength(32).IsRequired();
             entity.Property(job => job.Summary).HasMaxLength(500);
+            entity.Property(job => job.RowResultsJson).IsRequired();
             entity.HasOne(job => job.User)
                 .WithMany()
                 .HasForeignKey(job => job.UserId)

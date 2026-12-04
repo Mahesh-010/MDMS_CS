@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using MDMS.Web.Models;
 
 namespace MDMS.Web.Pages.Zone;
 
@@ -19,30 +20,42 @@ public sealed class AlertsModel(
     public string Severity { get; private set; } = "All";
     public string Status { get; private set; } = "All";
     public IReadOnlyList<AlertEntry> Alerts { get; private set; } = [];
+    public int CurrentPage { get; private set; } = 1;
+    public int TotalPages { get; private set; } = 1;
+    public int TotalCount { get; private set; }
+    public string Search { get; private set; } = "";
+    public string Meter { get; private set; } = "";
+    private const int PageSize = 25;
     public string? PageError { get; private set; }
     public string? SuccessNotice { get; private set; }
     public string ZoneName { get; private set; } = "assigned zone";
 
     public async Task OnGetAsync(
-        string? severity,
-        string? status,
-        string? notice,
-        CancellationToken cancellationToken)
+        string? severity = null,
+        string? status = null,
+        string? search = null,
+        string? meter = null,
+        int page = 1,
+        string? notice = null,
+        CancellationToken cancellationToken = default)
     {
         Severity = severity is "Critical" or "Warning" or "Info" ? severity : "All";
         Status = status is "Open" or "Investigating" or "Resolved" ? status : "All";
+        Search = search?.Trim() ?? ""; Meter = meter?.Trim() ?? "";
         SuccessNotice = notice == "updated" ? "Alert status updated." : null;
 
         try
         {
             using var client = CreateApiClient();
-            var alerts = await client.GetFromJsonAsync<List<AlertEntry>>("api/alerts", cancellationToken)
+            var route = $"api/alerts?page={Math.Max(1, page)}&pageSize={PageSize}&sortBy=createdAt&sortDirection=desc";
+            if (Severity != "All") route += $"&severity={Severity}";
+            if (Status != "All") route += $"&status={Status}";
+            if (Search.Length > 0) route += $"&search={Uri.EscapeDataString(Search)}";
+            if (Meter.Length > 0) route += $"&meter={Uri.EscapeDataString(Meter)}";
+            var result = await client.GetFromJsonAsync<PagedResponse<AlertEntry>>(route, cancellationToken)
                 ?? throw new JsonException("The alert response was empty.");
-            Alerts = alerts
-                .Where(alert => Severity == "All" || alert.Severity == Severity)
-                .Where(alert => Status == "All" || alert.Status == Status)
-                .OrderByDescending(alert => alert.CreatedAtUtc)
-                .ToArray();
+            Alerts = result.Items; CurrentPage = result.Page; TotalCount = result.TotalCount;
+            TotalPages = Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSize));
             if (User.IsInRole("ZoneAdmin"))
             {
                 ZoneName = User.FindFirst("zone_name")?.Value ?? "assigned zone";
@@ -64,6 +77,9 @@ public sealed class AlertsModel(
         Guid id,
         string severity,
         string status,
+        string? search,
+        string? meter,
+        int page,
         CancellationToken cancellationToken)
     {
         using var client = CreateApiClient();
@@ -91,11 +107,11 @@ public sealed class AlertsModel(
                 PageError = "The alert status could not be updated.";
             }
 
-            await OnGetAsync(severity, status, null, cancellationToken);
+            await OnGetAsync(severity, status, search, meter, page, null, cancellationToken);
             return Page();
         }
 
-        return RedirectToPage(new { severity, status, notice = "updated" });
+        return RedirectToPage(new { severity, status, search, meter, page, notice = "updated" });
     }
 
     private HttpClient CreateApiClient()
@@ -119,7 +135,9 @@ public sealed class AlertsModel(
         string Title,
         string Severity,
         string Status,
-        DateTimeOffset CreatedAtUtc);
+        DateTimeOffset CreatedAtUtc,
+        Guid? ZoneId,
+        string? ZoneName);
 
     private sealed record ApiError(string? Message);
 }

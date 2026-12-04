@@ -47,8 +47,62 @@
             </tbody>
         </table></div>
     </section>
+    <section class="panel">
+        <div class="panel-heading">
+            <div><h2>Zone usage comparison</h2><p>Recorded consumption by zone and time bucket.</p></div>
+            <form method="get" class="filter-form">
+                <label>Comparison period<select name="period" class="select-control" onchange="this.form.submit()"><option value="week" selected="@(Model.Period == "week")">Week</option><option value="month" selected="@(Model.Period == "month")">Month</option><option value="year" selected="@(Model.Period == "year")">Year</option></select></label>
+                <input type="hidden" name="year" value="@Model.Year" />
+            </form>
+        </div>
+        @if (Model.Comparison is null || Model.Comparison.Labels.Count == 0)
+        {
+            @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No zone comparison data", "Recorded zone usage will appear here."))
+        }
+        else
+        {
+            <div style="height:340px"><canvas id="zone-comparison-chart" aria-label="Grouped bar chart comparing zone consumption"></canvas></div>
+        }
+    </section>
+    <section class="panel">
+        <div class="panel-heading">
+            <div><h2>User status</h2><p>Accounts created on or before December 31, @Model.Year, split by their current active state.</p></div>
+            <form method="get" class="filter-form">
+                <input type="hidden" name="period" value="@Model.Period" />
+                <label>Created by year<select name="year" class="select-control" onchange="this.form.submit()">@for (var year = DateTime.UtcNow.Year; year >= DateTime.UtcNow.Year - 10 && year >= 2000; year--) { <option value="@year" selected="@(Model.Year == year)">@year</option> }</select></label>
+            </form>
+        </div>
+        @if (Model.UserStatus is null || Model.UserStatus.Active + Model.UserStatus.Deactivated == 0)
+        {
+            @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No accounts for this year", "No accounts were created by the end of the selected year."))
+        }
+        else
+        {
+            <div style="max-width:440px;height:320px;margin:auto"><canvas id="user-status-chart" aria-label="Donut chart of active and deactivated users"></canvas></div>
+        }
+    </section>
 }
 else if (Model.PageError is null)
 {
     @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No report data", "The API returned no report summary for this period."))
+}
+@section Scripts {
+    @if (Model.Comparison is not null || Model.UserStatus is not null)
+    {
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+        <script>
+            const comparisonData = @Html.Raw(Model.ComparisonChartJson);
+            const comparisonCanvas = document.getElementById('zone-comparison-chart');
+            if (comparisonCanvas) new Chart(comparisonCanvas, {
+                type: 'bar', data: comparisonData,
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, title: { display: true, text: 'kWh' } } } }
+            });
+            const userStatusData = @Html.Raw(Model.UserStatusChartJson);
+            const userStatusCanvas = document.getElementById('user-status-chart');
+            if (userStatusCanvas) new Chart(userStatusCanvas, {
+                type: 'doughnut', data: { labels: userStatusData.labels, datasets: [{ data: userStatusData.values, backgroundColor: ['#22a06b', '#a9b1bd'] }] },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+        </script>
+    }
 }

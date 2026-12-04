@@ -1,25 +1,58 @@
 @page
-@using System.Security.Claims
+@model MDMS.Web.Pages.Enterprise.SettingsModel
 @{
     ViewData["Title"] = "Settings";
     ViewData["Section"] = "Settings";
 }
-<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ORGANISATION", "Settings", "Account and regional settings for this deployment."))</div>
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ORGANISATION", "Enterprise settings", "Manage data retention, regional defaults and organisation notification permissions."))</div>
+@await Html.PartialAsync("/Pages/Shared/_Toast.cshtml", Model.ToastMessage)
+@if (Model.PageError is not null) { <div class="demo-banner" role="alert">@Model.PageError</div> }
 <section class="panel settings-panel">
     <div class="panel-heading"><div><h2>Administrator account</h2><p>Signed-in Enterprise Admin identity.</p></div></div>
     <div class="settings-list">
-        <div><span>Name</span><strong>@User.Identity?.Name</strong></div>
-        <div><span>Email</span><strong>@User.FindFirstValue(ClaimTypes.Email)</strong></div>
+        <div><span>Name</span><strong>@Model.CurrentUserName</strong></div>
+        <div><span>Email</span><strong>@Model.CurrentUserEmail</strong></div>
         <div><span>Role</span><strong>Enterprise Admin</strong></div>
     </div>
 </section>
-<section class="panel settings-panel">
-    <div class="panel-heading"><div><h2>Regional defaults</h2><p>Formatting used by Meterwise for this deployment.</p></div></div>
-    <div class="settings-list">
-        <div><span>Country</span><strong>India</strong></div>
-        <div><span>Language and number format</span><strong>English (India) · en-IN</strong></div>
-        <div><span>Currency</span><strong>Indian Rupee · INR (₹)</strong></div>
-        <div><span>Database</span><strong>Neon PostgreSQL</strong></div>
-    </div>
-    <div class="demo-banner">Regional defaults are deployment settings and are read-only here. Secret credentials are managed outside the web interface.</div>
-</section>
+<form method="post" asp-page-handler="Save" id="enterprise-settings-form">
+    <section class="panel settings-panel">
+        <div class="panel-heading"><div><h2>Data and session policy</h2><p>Retention is configured in days. Auto-logout is configured in minutes.</p></div></div>
+        <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+        <input type="hidden" asp-for="Input.ConcurrencyStamp" />
+        <div class="settings-form-grid">
+            <label>Data retention (days)<input asp-for="Input.DataRetentionDays" type="number" min="30" max="3650" required /><span asp-validation-for="Input.DataRetentionDays" class="text-danger"></span></label>
+            <label>Auto-logout (minutes)<input asp-for="Input.AutoLogoutMinutes" type="number" min="5" max="240" required /><span asp-validation-for="Input.AutoLogoutMinutes" class="text-danger"></span></label>
+            <label>Audit-log retention (days)<input asp-for="Input.AuditLogRetentionDays" type="number" min="30" max="3650" required /><span asp-validation-for="Input.AuditLogRetentionDays" class="text-danger"></span></label>
+        </div>
+    </section>
+    <section class="panel settings-panel">
+        <div class="panel-heading"><div><h2>Regional defaults</h2><p>Used for organisation dates, labels and monetary values.</p></div></div>
+        <div class="settings-form-grid">
+            <label>Time zone
+                <select asp-for="Input.TimeZone" required>
+                    <option value="Asia/Kolkata">Asia/Kolkata</option><option value="UTC">UTC</option><option value="Asia/Singapore">Asia/Singapore</option><option value="Asia/Dubai">Asia/Dubai</option><option value="Europe/London">Europe/London</option><option value="Europe/Paris">Europe/Paris</option><option value="America/New_York">America/New_York</option><option value="America/Los_Angeles">America/Los_Angeles</option><option value="Australia/Sydney">Australia/Sydney</option>
+                </select>
+            </label>
+            <label>Default language
+                <select asp-for="Input.DefaultLanguage" required><option value="en-IN">English (India)</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option><option value="hi-IN">Hindi</option><option value="kn-IN">Kannada</option></select>
+            </label>
+            <label>Currency
+                <select asp-for="Input.Currency" required><option value="INR">INR · Indian Rupee</option><option value="USD">USD · US Dollar</option><option value="EUR">EUR · Euro</option><option value="GBP">GBP · Pound Sterling</option><option value="AUD">AUD · Australian Dollar</option><option value="CAD">CAD · Canadian Dollar</option><option value="JPY">JPY · Japanese Yen</option></select>
+            </label>
+        </div>
+    </section>
+    <section class="panel settings-panel">
+        <div class="panel-heading"><div><h2>Administrator notification defaults</h2><p>Set organisation defaults for administrator notifications.</p></div></div>
+        <div class="settings-toggle-list">
+            <label><span><strong>Email notifications</strong><small>Allow organisation notices by email.</small></span><input asp-for="Input.EmailNotificationsEnabled" type="checkbox" /></label>
+            <label><span><strong>SMS notifications</strong><small>Allow organisation notices by SMS.</small></span><input asp-for="Input.SmsNotificationsEnabled" type="checkbox" /></label>
+        </div>
+    </section>
+    <div class="dialog-actions"><button class="btn btn-primary" type="submit" id="save-settings">Save settings</button></div>
+</form>
+@section Scripts {
+<script>
+document.getElementById('enterprise-settings-form').addEventListener('submit',function(){const b=document.getElementById('save-settings');if(this.reportValidity()){b.disabled=true;b.textContent='Saving…';}});
+</script>
+}

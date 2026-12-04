@@ -31,22 +31,30 @@ public sealed class IndexModel(IHttpClientFactory clients, ILogger<IndexModel> l
         catch (HttpRequestException ex) { logger.LogError(ex, "Could not load notifications."); PageError = "Notifications are temporarily unavailable."; }
     }
 
-    public async Task<IActionResult> OnPostMarkReadAsync(Guid id, string? filter, CancellationToken ct)
+    public async Task<IActionResult> OnPostMarkReadAsync(Guid id, string? filter, string? returnUrl, CancellationToken ct)
     {
         using var client = ApiClient();
         using var response = await client.PatchAsync($"api/notifications/{id}/read", null, ct);
         if (response.StatusCode == HttpStatusCode.Unauthorized) return await SignInAgain();
         if (!response.IsSuccessStatusCode) { await OnGetAsync(filter, null, ct); PageError = "The notification could not be updated."; return Page(); }
-        return RedirectToPage(new { filter, notice = "read" });
+        return RedirectAfterNotificationAction(returnUrl, filter, "read");
     }
 
-    public async Task<IActionResult> OnPostMarkAllReadAsync(string? filter, CancellationToken ct)
+    public async Task<IActionResult> OnPostMarkAllReadAsync(string? filter, string? returnUrl, CancellationToken ct)
     {
         using var client = ApiClient();
         using var response = await client.PostAsync("api/notifications/read-all", null, ct);
         if (response.StatusCode == HttpStatusCode.Unauthorized) return await SignInAgain();
         if (!response.IsSuccessStatusCode) { await OnGetAsync(filter, null, ct); PageError = "Notifications could not be updated."; return Page(); }
-        return RedirectToPage(new { filter });
+        return RedirectAfterNotificationAction(returnUrl, filter, null);
+    }
+
+    private IActionResult RedirectAfterNotificationAction(string? returnUrl, string? filter, string? notice)
+    {
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)) return LocalRedirect(returnUrl);
+        if (User.IsInRole("ZoneAdmin")) return RedirectToPage("/Zone/Alerts");
+        if (User.IsInRole("EnterpriseAdmin")) return RedirectToPage("/Enterprise/Alerts");
+        return RedirectToPage(new { filter, notice });
     }
 
     private HttpClient ApiClient()

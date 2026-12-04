@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using MDMS.Web.Models;
 
 namespace MDMS.Web.Pages.Zone;
 
@@ -234,21 +235,21 @@ public sealed class MetersModel(
             if (Status != "All") meterRoute += $"&status={Uri.EscapeDataString(Status)}";
             var metersTask = GetMeterPageAsync(client, meterRoute, cancellationToken);
             var customersRoute = User.IsInRole("EnterpriseAdmin") && ZoneId is Guid requestedZoneId
-                ? $"api/zone-customers?zoneId={requestedZoneId}"
-                : "api/zone-customers";
-            var customersTask = client.GetFromJsonAsync<List<CustomerEntry>>(customersRoute, cancellationToken);
+                ? $"api/zone-customers?zoneId={requestedZoneId}&pageSize=100"
+                : "api/zone-customers?pageSize=100";
+            var customersTask = client.GetFromJsonAsync<PagedResponse<CustomerEntry>>(customersRoute, cancellationToken);
             var zonesTask = User.IsInRole("EnterpriseAdmin")
-                ? client.GetFromJsonAsync<List<ZoneEntry>>("api/zones", cancellationToken)
-                : Task.FromResult<List<ZoneEntry>?>([]);
+                ? client.GetFromJsonAsync<PagedResponse<ZoneEntry>>("api/zones?pageSize=100", cancellationToken)
+                : Task.FromResult<PagedResponse<ZoneEntry>?>(new([], 1, 100, 0));
             await Task.WhenAll(metersTask, customersTask, zonesTask);
 
             var meterPage = await metersTask;
             var meters = meterPage.Items;
-            Customers = (await customersTask ?? throw new JsonException("The customer response was empty."))
+            Customers = (await customersTask ?? throw new JsonException("The customer response was empty.")).Items
                 .Where(customer => customer.IsActive)
                 .OrderBy(customer => customer.FullName)
                 .ToArray();
-            Zones = (await zonesTask ?? [])
+            Zones = (await zonesTask ?? new PagedResponse<ZoneEntry>([], 1, 100, 0)).Items
                 .Where(zone => zone.IsActive)
                 .OrderBy(zone => zone.Name)
                 .ToArray();

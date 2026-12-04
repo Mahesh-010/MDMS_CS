@@ -4,17 +4,30 @@
     ViewData["Title"] = "Meter data";
     ViewData["Section"] = "Meter data";
 }
-<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("YOUR METERS", "Meter data", "Explore your energy usage and meter readings."))<select class="select-control" aria-label="Select meter"><option>MT-2048 · Main residence</option><option>MT-3196 · Garage</option></select></div>
-<div class="demo-banner"><span aria-hidden="true">ⓘ</span> Preview readings — live meter data will be connected through the readings API.</div>
-<div class="stat-grid">
-    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Current month", "326 kWh", "↓ 6.2%", "⌁", "icon-violet", "vs last month"))
-    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Daily average", "10.9 kWh", "↓ 1.4%", "◷", "icon-blue", "vs last month"))
-    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Last reading", "18,746 kWh", "Today, 8:42 AM", "✓", "icon-green", "Last sync"))
-    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Meter status", "Online", "Signal excellent", "⌖", "icon-green", "Current status"))
-</div>
-@await Html.PartialAsync("/Pages/Shared/_ChartCard.cshtml", ("Consumption trend", "Monthly readings for meter MT-2048", "326", "kWh", Model.Consumption, Model.Months))
-<section class="panel recent-panel meter-readings">
-    <div class="panel-heading"><div><h2>Recent readings</h2><p>Latest readings received from your meters</p></div><label><span class="visually-hidden">Filter readings by date</span><input class="date-input" id="reading-date-filter" type="date" aria-label="Filter readings by date" /></label></div>
-    @await Html.PartialAsync("/Pages/Shared/_DataTable.cshtml", Model.Readings)
-    <p class="empty-filter-message" id="readings-empty" hidden>No readings were found for that date.</p>
-</section>
+<div class="page-heading"><div><span class="eyebrow">YOUR METERS</span><h1>Meter data</h1><p>Usage and readings for meters assigned to your account.</p></div></div>
+@if (Model.PageError is not null) { <div class="demo-banner" role="alert">@Model.PageError</div> }
+@if (Model.Meters.Count == 0 && Model.PageError is null) { @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No meters assigned", "Your account does not have any meters yet.")) }
+else if (Model.Meters.Count > 0)
+{
+    <section class="panel">
+        <form method="get" class="panel-heading"><label>Meter<select class="select-control" name="meterId" onchange="this.form.submit()">@foreach (var meter in Model.Meters) { <option value="@meter.Id" selected="@(meter.Id == Model.MeterId)">@meter.SerialNumber · @meter.ZoneName</option> }</select></label><label>Period<select class="select-control" name="period" onchange="this.form.submit()"><option value="day" selected="@(Model.Period == "day")">Day</option><option value="week" selected="@(Model.Period == "week")">Week</option><option value="month" selected="@(Model.Period == "month")">Month</option><option value="year" selected="@(Model.Period == "year")">Year</option></select></label><label>Date<input class="date-input" name="anchor" type="date" value="@Model.Anchor.ToString("yyyy-MM-dd")" onchange="this.form.submit()" /></label></form>
+        @if (Model.Series is not null)
+        {
+            var scale = Math.Max(1m, Model.Series.Current.Concat(Model.Series.Previous).DefaultIfEmpty().Max());
+            <div class="chart-summary"><span>Current period</span><span>Previous period</span></div>
+            <div class="meter-series-chart" role="img" aria-label="Current and previous period consumption comparison">
+                @for (var i = 0; i < Model.Series.Labels.Count; i++)
+                {
+                    var currentWidth = Model.Series.Current[i] / scale * 100m;
+                    var previousWidth = Model.Series.Previous[i] / scale * 100m;
+                    <div class="meter-series-row"><strong>@Model.Series.Labels[i]</strong><div><span>Current</span><div style="width:100%;background:#eef0f5;height:8px"><div style="width:@currentWidth.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%;background:#6c63ff;height:8px"></div></div><span>Previous</span><div style="width:100%;background:#eef0f5;height:8px"><div style="width:@previousWidth.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%;background:#9aa2b1;height:8px"></div></div></div></div>
+                }
+            </div>
+            <div class="table-responsive"><table class="data-table"><thead><tr><th>PERIOD</th><th>CURRENT (KWH)</th><th>PREVIOUS (KWH)</th></tr></thead><tbody>@for (var i = 0; i < Model.Series.Labels.Count; i++) { <tr><td>@Model.Series.Labels[i]</td><td>@Model.Series.Current[i].ToString("N3")</td><td>@Model.Series.Previous[i].ToString("N3")</td></tr> }</tbody></table></div>
+        }
+    </section>
+    <section class="panel recent-panel"><div class="panel-heading"><div><h2>Recent readings</h2><p>Latest recorded consumption for this meter</p></div></div>
+    @if (Model.Readings.Count == 0) { @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No readings found", "There are no readings for this meter yet.")) }
+    else { <div class="table-responsive"><table class="data-table"><thead><tr><th>DATE & TIME (UTC)</th><th>READING</th><th>CONSUMPTION</th><th>NOTES</th></tr></thead><tbody>@foreach (var reading in Model.Readings) { <tr><td>@reading.ReadAtUtc.ToString("dd MMM yyyy · HH:mm")</td><td>@reading.ReadingValue.ToString("N3")</td><td>@reading.ConsumptionKwh.ToString("N3") kWh</td><td>@(string.IsNullOrWhiteSpace(reading.Notes) ? "—" : reading.Notes)</td></tr> }</tbody></table></div> }
+    </section>
+}

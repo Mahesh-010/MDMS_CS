@@ -1,0 +1,25 @@
+@page
+@model MDMS.Web.Pages.Enterprise.ZoneDetailsModel
+@{
+    ViewData["Title"] = Model.Zone?.Name ?? "Zone details";
+    ViewData["Section"] = "Zone management";
+}
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ZONE DETAILS", Model.Zone?.Name ?? "Zone details", Model.Zone is null ? "Zone summary and assigned resources." : $"{Model.Zone.City}, {Model.Zone.State} · {Model.Zone.Pincode}"))</div>
+<a asp-page="/Enterprise/Zones">← Back to zones</a>
+@if (Model.PageError is not null) { <div class="demo-banner" role="alert">@Model.PageError</div> }
+@if (Model.Zone is not null && Model.Summary is not null)
+{
+    <div class="stat-grid">
+        @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("METERS", Model.Summary.MeterCount.ToString(), "", "▣", "icon-blue", "in this zone"))
+        @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("CUSTOMERS", Model.Summary.CustomerCount.ToString(), "", "♙", "icon-green", "active accounts"))
+        @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("CRITICAL ALERTS", Model.Summary.CriticalAlertCount.ToString(), "", "!", "icon-amber", "unresolved"))
+        @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("MONTHLY KWH", Model.Summary.MonthlyConsumptionKwh.ToString("N1"), "", "⌁", "icon-violet", "current month"))
+    </div>
+    <section class="panel bills-panel">
+        <div class="panel-heading"><div><h2>@Model.Zone.Code · @Model.Zone.Name</h2><p>Zone Admin: @(Model.Zone.AdminName ?? "Unassigned") · @(Model.Zone.IsActive ? "Active" : "Inactive")</p></div><p>@Model.Zone.Description</p></div>
+        <nav class="nav nav-tabs" aria-label="Zone resources"><button class="nav-link active" type="button" data-tab="zone-meters" onclick="showZoneTab(this)">Meters (@Model.Meters.Count)</button><button class="nav-link" type="button" data-tab="zone-users" onclick="showZoneTab(this)">Users (@Model.Users.Count)</button></nav>
+        <div id="zone-meters"><h3>Meters</h3>@if (Model.Meters.Count == 0) { <p>No meters are assigned to this zone.</p> } else { <div class="table-responsive"><table class="data-table"><thead><tr><th>METER</th><th>CUSTOMER</th><th>ADDRESS</th><th>STATUS</th><th>INSTALLED</th></tr></thead><tbody>@foreach (var meter in Model.Meters) { <tr><td>@meter.SerialNumber</td><td>@meter.OwnerName</td><td>@meter.Address</td><td>@meter.Status</td><td>@meter.InstalledOn</td></tr> }</tbody></table></div> }</div>
+        <div id="zone-users" hidden><h3>Users</h3>@if (Model.Users.Count == 0) { <p>No users are assigned to this zone.</p> } else { <div class="table-responsive"><table class="data-table"><thead><tr><th>NAME</th><th>EMAIL</th><th>ROLE</th><th>STATUS</th></tr></thead><tbody>@foreach (var user in Model.Users) { <tr><td>@user.FullName</td><td>@user.Email</td><td>@user.Role</td><td>@(user.IsActive ? "Active" : "Inactive")</td></tr> }</tbody></table></div> }</div>
+    </section>
+}
+@section Scripts { <script>function showZoneTab(button){document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===button));document.getElementById('zone-meters').hidden=button.dataset.tab!=='zone-meters';document.getElementById('zone-users').hidden=button.dataset.tab!=='zone-users';}</script> }

@@ -3,6 +3,7 @@ using System.Text;
 using System.Threading.RateLimiting;
 using MDMS.API;
 using MDMS.API.Services;
+using MDMS.API.Services.Imports;
 using MDMS.Application.Authentication;
 using MDMS.Domain.Entities;
 using MDMS.Infrastructure;
@@ -68,6 +69,11 @@ builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.Configure<PasswordResetOptions>(builder.Configuration.GetSection(PasswordResetOptions.SectionName));
 builder.Services.Configure<SmtpEmailOptions>(builder.Configuration.GetSection(SmtpEmailOptions.SectionName));
 builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
+builder.Services.AddSingleton<CsvImportParser>();
+builder.Services.AddScoped<CustomerCsvImportValidator>();
+builder.Services.AddScoped<MeterCsvImportValidator>();
+builder.Services.AddScoped<CustomerCsvImportService>();
+builder.Services.AddScoped<MeterCsvImportService>();
 builder.Services.AddSingleton<PasswordResetEmailQueue>();
 builder.Services.AddSingleton<IEmailSender>(serviceProvider =>
     serviceProvider.GetRequiredService<PasswordResetEmailQueue>());
@@ -108,6 +114,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             {
                 var userIdRaw = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
                 var tokenVersionRaw = context.Principal?.FindFirstValue("token_version");
+                var roleClaim = context.Principal?.FindFirstValue(ClaimTypes.Role);
                 if (!Guid.TryParse(userIdRaw, out var userId)
                     || !int.TryParse(tokenVersionRaw, out var tokenVersion))
                 {
@@ -125,6 +132,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                         u.IsSetupPending,
                         u.TokenVersion,
                         u.Role,
+                        u.ZoneId,
                         ZoneIsActive = u.Zone != null && u.Zone.IsActive
                     })
                     .SingleOrDefaultAsync(context.HttpContext.RequestAborted);
@@ -133,9 +141,18 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                     || !account.IsActive
                     || account.IsSetupPending
                     || account.TokenVersion != tokenVersion
+                    || !string.Equals(roleClaim, account.Role.ToString(), StringComparison.Ordinal)
                     || (account.Role == UserRole.ZoneAdmin && !account.ZoneIsActive))
                 {
                     context.Fail("Account is inactive or token has been revoked.");
+                    return;
+                }
+
+                if (account.Role == UserRole.ZoneAdmin
+                    && (!Guid.TryParse(context.Principal?.FindFirstValue("zone_id"), out var tokenZoneId)
+                        || account.ZoneId != tokenZoneId))
+                {
+                    context.Fail("The token zone does not match the user's assigned zone.");
                 }
             }
         };

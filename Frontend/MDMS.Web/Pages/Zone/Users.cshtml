@@ -33,7 +33,14 @@ else
     </section>
 }
 <section class="panel bills-panel">
-    <div class="panel-heading"><div><h2>Zone customers</h2><p>@Model.Customers.Count customer accounts</p></div><form method="get" class="filter-form"><label class="visually-hidden" for="customer-search">Search customers</label><input id="customer-search" name="search" value="@Model.Search" class="form-control search-control" placeholder="Search name or email" /><button class="button button-outline" type="submit">Search</button></form></div>
+    <div class="panel-heading"><div><h2>Zone customers</h2><p>@Model.TotalCount customer accounts</p></div></div>
+    <form method="get" class="filter-form table-filter-form">
+        <label>Name<input name="name" value="@Model.NameFilter" class="form-control" placeholder="Customer name" /></label>
+        <label>Email<input name="email" value="@Model.EmailFilter" class="form-control" placeholder="Email address" /></label>
+        <label>Status<select name="status" class="select-control"><option value="">All statuses</option><option value="active" selected="@(Model.StatusFilter == "active")">Active</option><option value="inactive" selected="@(Model.StatusFilter == "inactive")">Inactive</option></select></label>
+        <label>Search<input name="search" value="@Model.Search" class="form-control" placeholder="Name or email" /></label>
+        <button class="button button-outline" type="submit">Apply filters</button>
+    </form>
     @if (Model.PageError is not null)
     {
         <p role="alert">@Model.PageError</p>
@@ -54,8 +61,8 @@ else
                 <td>@customer.MeterCount</td>
                 <td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", customer.IsActive ? "Active" : "Deactivated")</td>
                 <td class="filter-form">
-                    <a class="button button-outline table-button" asp-page="/Zone/Users" asp-route-userId="@customer.Id" asp-route-search="@Model.Search" aria-label="View @customer.FullName and their meters">View details</a>
-                    <form method="post" asp-page-handler="UpdateStatus" asp-route-id="@customer.Id" asp-route-search="@Model.Search">
+                    <a class="button button-outline table-button" asp-page="/Zone/Users" asp-route-userId="@customer.Id" asp-route-search="@Model.Search" asp-route-name="@Model.NameFilter" asp-route-email="@Model.EmailFilter" asp-route-status="@Model.StatusFilter" asp-route-page="@Model.CurrentPage" aria-label="View @customer.FullName and their meters">View details</a>
+                    <form method="post" asp-page-handler="UpdateStatus" asp-route-id="@customer.Id" asp-route-search="@Model.Search" asp-route-name="@Model.NameFilter" asp-route-email="@Model.EmailFilter" asp-route-status="@Model.StatusFilter" asp-route-page="@Model.CurrentPage">
                         <input type="hidden" name="isActive" value="@(!customer.IsActive)" />
                         <button class="button button-outline table-button" type="submit">@(customer.IsActive ? "Deactivate" : "Activate")</button>
                     </form>
@@ -65,10 +72,11 @@ else
         </tbody></table></div>
     }
 </section>
+@await Html.PartialAsync("/Pages/Shared/_Pagination.cshtml", new MDMS.Web.Models.PaginationViewModel("/Zone/Users", Model.CurrentPage, Model.TotalPages, Model.TotalCount, MDMS.Web.Pages.Zone.UsersModel.PageSize, "customers", new Dictionary<string, string> { ["search"] = Model.Search, ["name"] = Model.NameFilter, ["email"] = Model.EmailFilter, ["status"] = Model.StatusFilter }))
 @if (Model.SelectedCustomer is not null)
 {
     <section class="panel selected-customer">
-        <div class="panel-heading"><div><h2>@Model.SelectedCustomer.FullName</h2><p>@Model.SelectedCustomer.Id · @Model.SelectedCustomer.Email · @(Model.SelectedCustomer.IsActive ? "Active account" : "Deactivated account")</p></div><a class="text-link" asp-page="/Zone/Users" asp-route-search="@Model.Search">Close</a></div>
+        <div class="panel-heading"><div><h2>@Model.SelectedCustomer.FullName</h2><p>@Model.SelectedCustomer.Id · @Model.SelectedCustomer.Email · @(Model.SelectedCustomer.IsActive ? "Active account" : "Deactivated account")</p></div><a class="text-link" asp-page="/Zone/Users" asp-route-search="@Model.Search" asp-route-name="@Model.NameFilter" asp-route-email="@Model.EmailFilter" asp-route-status="@Model.StatusFilter" asp-route-page="@Model.CurrentPage">Close</a></div>
         <h3 class="subheading">Meters assigned to this customer</h3>
         @if (Model.CustomerMeters.Count == 0)
         {

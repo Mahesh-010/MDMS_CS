@@ -3,59 +3,21 @@
 @{
     ViewData["Title"] = "Dashboard";
     ViewData["Section"] = "Dashboard";
-    var todayLabel = DateTime.Today.ToString("dddd, d MMMM yyyy").ToUpperInvariant();
+    var dashboard = Model.Dashboard;
 }
-<div class="page-heading">
-    <div><span class="eyebrow">@todayLabel</span><h1>Good morning, @Model.FirstName <span class="wave">✦</span></h1><p>Here's what's happening with your energy today.</p></div>
-    <a class="button button-primary" asp-page="/Bills/Index">View latest bill <span aria-hidden="true">→</span></a>
-</div>
-@if (Model.PageError is not null)
-{
-    <div class="demo-banner" role="alert">@Model.PageError</div>
-}
+<div class="page-heading"><div><span class="eyebrow">ACCOUNT OVERVIEW</span><h1>Hello, @dashboard?.CustomerName</h1><p>@dashboard?.ZoneName · @(dashboard?.MeterSerialNumber ?? "No meter assigned")</p></div><a class="button button-primary" asp-page="/Bills/Index">View bills</a></div>
+@if (Model.PageError is not null) { <div class="demo-banner" role="alert">@Model.PageError</div> }
 <div class="stat-grid">
-    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("This month's use", $"{Model.Usage.LastOrDefault()?.ConsumptionKwh ?? 0m:N1} kWh", "Recorded readings", "⌁", "icon-violet", "Current month"))
-    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Latest bill", "₹2,460.00", "Due 10 Dec", "₹", "icon-blue", "Statement due"))
-    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Outstanding", "₹2,460.00", "1 bill due", "!", "icon-amber", "Amount outstanding"))
-    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Active meters", "2", "Both online", "⌖", "icon-green", "Current status"))
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("This month's use", $"{dashboard?.CurrentMonthKwh ?? 0m:N1} kWh", "Recorded readings", "kWh", "icon-violet", "Current month"))
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Latest bill", dashboard?.LatestBillAmountInr is decimal amount ? $"₹{amount:N2}" : "—", dashboard?.LatestBillDueDate is DateOnly due ? $"Due {due:dd MMM yyyy}" : "No bill", "₹", "icon-blue", "Latest statement"))
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Outstanding", $"₹{dashboard?.OutstandingBalanceInr ?? 0m:N2}", "Unpaid statements", "!", "icon-amber", "Balance"))
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Last payment", dashboard?.LastPaymentAmountInr is decimal paid ? $"₹{paid:N2}" : "—", dashboard?.LastPaymentPaidOn?.ToString("dd MMM yyyy") ?? "No payment recorded", "✓", "icon-green", "Payment history"))
 </div>
 <div class="content-grid dashboard-grid">
-    <section class="panel consumption-panel">
-        <div class="panel-heading"><div><h2>Energy consumption</h2><p>Monthly usage from recorded meter readings</p></div><form method="get"><label class="visually-hidden" for="consumption-range">Consumption range</label><select class="select-control" id="consumption-range" name="months" onchange="this.form.submit()"><option value="12" selected="@(Model.Months == 12)">Last 12 months</option><option value="6" selected="@(Model.Months == 6)">Last 6 months</option></select></form></div>
-        <div class="chart-summary"><strong>@Model.TotalUsage.ToString("N1") <span>kWh</span></strong><span class="positive-pill">From meter readings</span></div>
-        <div class="chart-wrap" role="img" aria-label="Monthly energy usage for the last @Model.Months months">
-            @{
-                var chartMaximum = Model.Usage.Count == 0 ? 0m : Model.Usage.Max(item => item.ConsumptionKwh);
-            }
-            <div class="chart-y-labels"><span>@chartMaximum.ToString("N0")</span><span>@((chartMaximum * .75m).ToString("N0"))</span><span>@((chartMaximum * .5m).ToString("N0"))</span><span>@((chartMaximum * .25m).ToString("N0"))</span></div>
-            <svg class="consumption-chart" viewBox="0 0 560 150" preserveAspectRatio="none" aria-hidden="true">
-                <defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#6c63ff" stop-opacity=".2"/><stop offset="100%" stop-color="#6c63ff" stop-opacity="0"/></linearGradient></defs>
-                <path class="chart-gridline" d="M0 22H560 M0 54H560 M0 86H560 M0 118H560"/>
-                @if (Model.ChartPoints.Length > 0)
-                {
-                    <polyline class="chart-line" points="@Model.ChartPoints"/>
-                }
-            </svg>
-        </div>
-        <div class="chart-months">@foreach (var month in Model.Usage) { <span>@month.Month.ToString("MMM")</span> }</div>
-    </section>
-    <section class="panel due-panel">
-        <div class="panel-heading"><div><h2>Next payment</h2><p>November 2026 statement</p></div><span class="due-icon">₹</span></div>
-        <div class="amount-due">₹2,460<span>.00</span></div>
-        <div class="due-date"><span class="due-dot"></span>Due 10 December 2026</div>
-        <div class="due-divider"></div>
-        <div class="due-detail"><span>Account number</span><strong>•••• 4821</strong></div>
-        <div class="due-detail"><span>Bill period</span><strong>1 Nov – 30 Nov</strong></div>
-        <a class="button button-primary button-wide" asp-page="/Bills/Details" asp-route-id="INV-2026-011">Review bill <span aria-hidden="true">→</span></a>
-        <a class="text-link" asp-page="/Bills/Index">See payment history</a>
-    </section>
+    <section class="panel consumption-panel"><div class="panel-heading"><div><h2>Energy consumption</h2><p>Monthly usage from recorded meter readings</p></div><form method="get"><label class="visually-hidden" for="consumption-range">Consumption range</label><select class="select-control" id="consumption-range" name="months" onchange="this.form.submit()"><option value="12" selected="@(Model.Months == 12)">Last 12 months</option><option value="6" selected="@(Model.Months == 6)">Last 6 months</option></select></form></div><div class="chart-summary"><strong>@Model.TotalUsage.ToString("N1") <span>kWh</span></strong><span>Meter readings</span></div><div class="chart-wrap"><svg class="consumption-chart" viewBox="0 0 560 150" preserveAspectRatio="none" aria-label="Monthly energy usage"><path class="chart-gridline" d="M0 22H560 M0 54H560 M0 86H560 M0 118H560" />@if (Model.ChartPoints.Length > 0) { <polyline class="chart-line" points="@Model.ChartPoints" /> }</svg></div><div class="chart-months">@foreach (var month in Model.Usage) { <span>@month.Month.ToString("MMM")</span> }</div></section>
+    <section class="panel due-panel"><div class="panel-heading"><div><h2>Latest statement</h2><p>@(dashboard?.MeterSerialNumber ?? "Meter not assigned")</p></div></div><div class="amount-due">@(dashboard?.LatestBillAmountInr is decimal billAmount ? $"₹{billAmount:N2}" : "—")</div><div class="due-date">@(dashboard?.LatestBillDueDate?.ToString("dd MMM yyyy") ?? "No due date")</div><div class="due-detail"><span>Last synced</span><strong>@(dashboard?.LastSyncedAtUtc?.ToLocalTime().ToString("dd MMM yyyy, h:mm tt") ?? "No readings")</strong></div>@if (dashboard?.LatestBillId is Guid billId) { <a class="button button-primary button-wide" asp-page="/Bills/Details" asp-route-id="@billId">Review bill</a> }<a class="text-link" asp-page="/Bills/Index">See all bills</a></section>
 </div>
-<section class="panel recent-panel">
-    <div class="panel-heading"><div><h2>Recent bills</h2><p>Your latest statements at a glance</p></div><a class="text-link" asp-page="/Bills/Index">View all bills <span aria-hidden="true">→</span></a></div>
-    <div class="table-responsive"><table class="data-table"><thead><tr><th>INVOICE</th><th>BILLING PERIOD</th><th>ISSUED</th><th>AMOUNT</th><th>STATUS</th><th></th></tr></thead><tbody>
-    @foreach (var bill in EndUserDemoData.Bills.Take(3))
-    {
-        <tr><td><strong>@bill.Number</strong></td><td>@bill.Period</td><td>@bill.Issued.ToString("dd MMM yyyy")</td><td class="amount-cell">₹@bill.Amount.ToString("N2")</td><td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", bill.Status)</td><td><a class="row-action" asp-page="/Bills/Details" asp-route-id="@bill.Number" aria-label="View @bill.Number">↗</a></td></tr>
-    }
-    </tbody></table></div>
+<section class="panel recent-panel"><div class="panel-heading"><div><h2>Recent bills</h2><p>Your latest statements</p></div><a class="text-link" asp-page="/Bills/Index">View all bills</a></div>
+    @if (Model.RecentBills.Count == 0) { @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No bills yet", "Your statements will appear here when available.")) }
+    else { <div class="table-responsive"><table class="data-table"><thead><tr><th>INVOICE</th><th>BILLING PERIOD</th><th>ISSUED</th><th>AMOUNT</th><th>STATUS</th><th></th></tr></thead><tbody>@foreach (var bill in Model.RecentBills) { <tr><td><strong>@bill.Number</strong></td><td>@bill.Period</td><td>@bill.Issued.ToString("dd MMM yyyy")</td><td>₹@bill.Amount.ToString("N2")</td><td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", bill.Status)</td><td><a class="row-action" asp-page="/Bills/Details" asp-route-id="@bill.Id" aria-label="View @bill.Number">View</a></td></tr> }</tbody></table></div> }
 </section>

@@ -25,6 +25,10 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddTransient<BearerTokenHandler>();
 builder.Services.AddHttpClient<IBillsApiClient, BillsApiClient>(client => client.BaseAddress = apiBaseUri)
     .AddHttpMessageHandler<BearerTokenHandler>();
+builder.Services.AddHttpClient<IEndUserApiClient, EndUserApiClient>(client => client.BaseAddress = apiBaseUri)
+    .AddHttpMessageHandler<BearerTokenHandler>();
+builder.Services.AddHttpClient<NotificationsApiClient>(client => client.BaseAddress = apiBaseUri)
+    .AddHttpMessageHandler<BearerTokenHandler>();
 builder.Services.AddHttpClient("MdmsApi", client => client.BaseAddress = apiBaseUri);
 builder.Services.AddRazorPages(options =>
 {
@@ -34,7 +38,6 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AuthorizePage("/Index", "EndUserOnly");
     options.Conventions.AuthorizeFolder("/Bills", "EndUserOnly");
     options.Conventions.AuthorizeFolder("/MeterData", "EndUserOnly");
-    options.Conventions.AuthorizeFolder("/Notifications", "EndUserOnly");
     options.Conventions.AuthorizeFolder("/Profile", "EndUserOnly");
     options.Conventions.AuthorizeFolder("/Zone", "ZoneOperations");
     options.Conventions.AuthorizeFolder("/Enterprise", "EnterpriseAdminOnly");

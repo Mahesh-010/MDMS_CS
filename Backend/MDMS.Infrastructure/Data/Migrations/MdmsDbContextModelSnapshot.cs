@@ -143,6 +143,9 @@ namespace MDMS.Infrastructure.Data.Migrations
                     b.Property<DateOnly>("DueDate")
                         .HasColumnType("date");
 
+                    b.Property<DateOnly?>("PaidOn")
+                        .HasColumnType("date");
+
                     b.Property<Guid>("MeterId")
                         .HasColumnType("uuid");
 
@@ -269,6 +272,10 @@ namespace MDMS.Infrastructure.Data.Migrations
 
                     b.Property<int>("ImportedRows")
                         .HasColumnType("integer");
+
+                    b.Property<string>("RowResultsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.Property<string>("Status")
                         .IsRequired()

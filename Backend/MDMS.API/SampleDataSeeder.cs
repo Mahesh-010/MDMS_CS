@@ -360,6 +360,25 @@ internal static class SampleDataSeeder
                 }
             }
 
+            if (index == 0)
+            {
+                for (var hour = 0; hour < 24; hour++)
+                {
+                    var hourlyReadAt = new DateTimeOffset(today.ToDateTime(new TimeOnly(hour, 0), DateTimeKind.Utc));
+                    if (existingReadingDates.Add(hourlyReadAt))
+                    {
+                        dbContext.MeterReadings.Add(new MeterReading
+                        {
+                            MeterId = meter.Id,
+                            ReadAtUtc = hourlyReadAt,
+                            ReadingValue = 18000m + hour * 1.2m,
+                            ConsumptionKwh = 1.2m,
+                            Notes = "Seeded hourly sample"
+                        });
+                    }
+                }
+            }
+
             if (metersWithBills.Add(meter.Id))
             {
                 var dueDateOffset = (index % 5) switch
@@ -372,7 +391,7 @@ internal static class SampleDataSeeder
                 {
                     0 => "Paid",
                     1 => "Overdue",
-                    _ => "Due"
+                    _ => "Pending"
                 };
                 var totalConsumption = ReadingPattern.Sum(reading =>
                     GetConsumption(reading.ConsumptionKwh, index, 0));
@@ -383,6 +402,7 @@ internal static class SampleDataSeeder
                     PeriodStart = periodStart,
                     PeriodEnd = periodEnd,
                     DueDate = today.AddDays(dueDateOffset),
+                    PaidOn = statusForBill == "Paid" ? today.AddDays(dueDateOffset - 3) : null,
                     AmountInr = decimal.Round(totalConsumption * ratePerKwh, 2),
                     Status = statusForBill
                 });

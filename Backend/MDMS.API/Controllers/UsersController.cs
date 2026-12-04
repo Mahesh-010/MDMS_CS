@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Security.Claims;
 using MDMS.API.Services;
 using MDMS.Application.Authentication;
+using MDMS.Application.Common;
 using MDMS.Domain.Entities;
 using MDMS.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
@@ -20,11 +21,58 @@ public sealed class UsersController(
     IPasswordResetService passwordResetService) : ControllerBase
 {
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<UserResponse>>> GetUsers(CancellationToken cancellationToken)
+    public async Task<ActionResult<PagedResult<UserResponse>>> GetUsers(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 25,
+        [FromQuery] string? search = null,
+        [FromQuery] string? name = null,
+        [FromQuery] string? email = null,
+        [FromQuery] string? role = null,
+        [FromQuery] Guid? zoneId = null,
+        [FromQuery] string? status = null,
+        [FromQuery] bool unassignedZoneAdminsOnly = false,
+        [FromQuery] string sortBy = "name",
+        [FromQuery] string sortDirection = "asc",
+        CancellationToken cancellationToken = default)
     {
-        var users = await dbContext.Users
-            .AsNoTracking()
-            .OrderBy(user => user.FullName)
+        if (!PagedQuery.Valid(page, pageSize)) return BadRequest(new { message = "Page must be positive and pageSize must be between 1 and 100." });
+        status = status?.ToLowerInvariant();
+        if (status is not (null or "active" or "inactive")) return BadRequest(new { message = "Choose active or inactive for account status." });
+        if (role is not null && !Enum.TryParse<UserRole>(role, true, out _)) return BadRequest(new { message = "Choose a valid account role." });
+        var query = dbContext.Users.AsNoTracking();
+        if (zoneId is Guid selectedZone) query = query.Where(user => user.ZoneId == selectedZone || user.Meters.Any(meter => meter.ZoneId == selectedZone));
+        if (unassignedZoneAdminsOnly) query = query.Where(user => user.Role == UserRole.ZoneAdmin && user.IsActive && user.ZoneId == null);
+        if (role is not null) { var selectedRole = Enum.Parse<UserRole>(role, true); query = query.Where(user => user.Role == selectedRole); }
+        if (status is not null) query = query.Where(user => user.IsActive == (status == "active"));
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var pattern = PagedQuery.ContainsPattern(search.Trim());
+            query = query.Where(user => EF.Functions.ILike(user.FullName, pattern, "\\") || EF.Functions.ILike(user.Email, pattern, "\\"));
+        }
+        if (!string.IsNullOrWhiteSpace(name)) { var pattern = PagedQuery.ContainsPattern(name.Trim()); query = query.Where(user => EF.Functions.ILike(user.FullName, pattern, "\\")); }
+        if (!string.IsNullOrWhiteSpace(email)) { var pattern = PagedQuery.ContainsPattern(email.Trim()); query = query.Where(user => EF.Functions.ILike(user.Email, pattern, "\\")); }
+
+        var sort = sortBy.ToLowerInvariant(); var direction = sortDirection.ToLowerInvariant();
+        if (sort is not ("name" or "email" or "role" or "zone" or "status") || direction is not ("asc" or "desc"))
+            return BadRequest(new { message = "Choose name, email, role, zone, or status and asc or desc direction." });
+        var totalCount = await query.CountAsync(cancellationToken);
+        var selectedPage = PagedQuery.SelectedPage(page, pageSize, totalCount);
+        var sorted = (sort, direction == "desc") switch
+        {
+            ("name", false) => query.OrderBy(user => user.FullName),
+            ("name", true) => query.OrderByDescending(user => user.FullName),
+            ("email", false) => query.OrderBy(user => user.Email),
+            ("email", true) => query.OrderByDescending(user => user.Email),
+            ("role", false) => query.OrderBy(user => user.Role),
+            ("role", true) => query.OrderByDescending(user => user.Role),
+            ("zone", false) => query.OrderBy(user => user.Zone == null ? "" : user.Zone.Name),
+            ("zone", true) => query.OrderByDescending(user => user.Zone == null ? "" : user.Zone.Name),
+            ("status", false) => query.OrderBy(user => user.IsActive),
+            ("status", true) => query.OrderByDescending(user => user.IsActive),
+            _ => query.OrderBy(user => user.FullName)
+        };
+        var users = await sorted.ThenBy(user => user.Id)
+            .Skip((selectedPage - 1) * pageSize).Take(pageSize)
             .Select(user => new UserResponse(
                 user.Id,
                 user.FullName,
@@ -34,7 +82,7 @@ public sealed class UsersController(
                 user.ZoneId))
             .ToListAsync(cancellationToken);
 
-        return Ok(users);
+        return Ok(new PagedResult<UserResponse>(users, selectedPage, pageSize, totalCount));
     }
 
     [HttpGet("{id:guid}")]

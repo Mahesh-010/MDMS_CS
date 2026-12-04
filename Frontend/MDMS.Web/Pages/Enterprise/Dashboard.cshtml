@@ -47,6 +47,33 @@
     </div>
     <div class="chart-months">@foreach (var item in Model.Usage) { <span>@item.Month.ToString("MMM")</span> }</div>
 </section>
+<div class="content-grid">
+    <section class="panel">
+        <div class="panel-heading"><div><h2>Average consumption by zone</h2><p>Average monthly kWh per active zone, from the zone comparison API.</p></div></div>
+        @if (Model.AverageZoneUsage.Count == 0)
+        {
+            @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No zone usage data", "Recorded meter readings will appear here."))
+        }
+        else
+        {
+            <div style="height:300px"><canvas id="zone-average-chart" aria-label="Average consumption per zone"></canvas></div>
+        }
+    </section>
+    <section class="panel">
+        <div class="panel-heading"><div><h2>Critical alerts</h2><p>Latest open and investigating incidents</p></div><a class="text-link" asp-page="/Enterprise/Alerts">View all</a></div>
+        @if (Model.CriticalAlerts.Count == 0)
+        {
+            @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No critical alerts", "There are no open critical alerts."))
+        }
+        else
+        {
+            @foreach (var alert in Model.CriticalAlerts)
+            {
+                <div class="alert-summary"><span class="alert-indicator critical"></span><div><strong>@alert.Title</strong><small>@(alert.ZoneName ?? "Unknown zone") · @(alert.MeterSerialNumber ?? "Zone alert") · @alert.Status</small></div></div>
+            }
+        }
+    </section>
+</div>
 <section class="panel">
     <div class="panel-heading">
         <div><h2>Enterprise workspace</h2><p>Live organization data from the MDMS database.</p></div>
@@ -61,3 +88,17 @@
         <a class="panel-link" asp-page="/Enterprise/Settings"><strong>Settings</strong><span>Account and regional settings →</span></a>
     </div>
 </section>
+@section Scripts {
+    @if (Model.AverageZoneUsage.Count > 0)
+    {
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+        <script>
+            const zoneAverage = @Html.Raw(Model.AverageZoneChartJson);
+            new Chart(document.getElementById('zone-average-chart'), {
+                type: 'bar',
+                data: { labels: zoneAverage.labels, datasets: [{ label: 'Average kWh per month', data: zoneAverage.values, backgroundColor: '#6d5ce8', borderRadius: 6 }] },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, title: { display: true, text: 'kWh' } } } }
+            });
+        </script>
+    }
+}

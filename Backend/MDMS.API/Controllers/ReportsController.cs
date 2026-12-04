@@ -66,8 +66,8 @@ public sealed class ReportsController(MdmsDbContext dbContext) : ControllerBase
     private async Task<ExportResult> GetExportDataAsync(DateOnly from, DateOnly to, Guid? zoneId, Guid? meterId, CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        if (from == default || to == default || from > to || to > today || to.DayNumber - from.DayNumber > 365)
-            return new ExportResult("Choose a valid date range no later than today and no longer than 366 days.", null, "");
+        if (from == default || to == default || from > to || to > today || to.DayNumber - from.DayNumber > 364)
+            return new ExportResult("Choose a valid date range no later than today and no longer than 365 days.", null, "");
         var meters = ApplyZoneScope(dbContext.Meters.AsNoTracking());
         if (zoneId is Guid selectedZone) meters = meters.Where(meter => meter.ZoneId == selectedZone);
         if (meterId is Guid selectedMeter) meters = meters.Where(meter => meter.Id == selectedMeter);
@@ -141,9 +141,9 @@ public sealed class ReportsController(MdmsDbContext dbContext) : ControllerBase
         var periodEnd = to ?? today;
         if (periodStart > periodEnd
             || periodEnd > today
-            || periodEnd.DayNumber - periodStart.DayNumber > 365)
+            || periodEnd.DayNumber - periodStart.DayNumber > 364)
         {
-            return BadRequest(new { message = "Choose a valid date range no later than today and no longer than 366 days." });
+            return BadRequest(new { message = "Choose a valid date range no later than today and no longer than 365 days." });
         }
 
         var meters = ApplyZoneScope(dbContext.Meters.AsNoTracking());
@@ -184,11 +184,31 @@ public sealed class ReportsController(MdmsDbContext dbContext) : ControllerBase
     public async Task<ActionResult<IReadOnlyList<UsageTrendPoint>>> GetUsageTrend(
         [FromQuery] int days = 30,
         [FromQuery] Guid? meterId = null,
+        [FromQuery] string? period = null,
+        [FromQuery] DateOnly? from = null,
+        [FromQuery] DateOnly? to = null,
         CancellationToken cancellationToken = default)
     {
-        if (days is not (7 or 30 or 90))
+        var bucketDays = period?.ToLowerInvariant() switch
         {
-            return BadRequest(new { message = "Choose a usage period of 7, 30, or 90 days." });
+            null => days == 7 ? 1 : 7,
+            "day" => 1,
+            "week" => 7,
+            "month" => 30,
+            "year" => 365,
+            _ => 0
+        };
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var rangeEnd = to ?? today;
+        var defaultDays = period?.ToLowerInvariant() switch { "week" => 84, "month" or "year" => 365, _ => 30 };
+        var rangeStart = from ?? rangeEnd.AddDays(1 - (period is null ? days : defaultDays));
+        if (bucketDays == 0 || (period is null && days is not (7 or 30 or 90)))
+        {
+            return BadRequest(new { message = "Choose day, week, month, or year for the trend period." });
+        }
+        if (rangeStart > rangeEnd || rangeEnd > today || rangeEnd.DayNumber - rangeStart.DayNumber > 364)
+        {
+            return BadRequest(new { message = "Choose a valid date range no later than today and no longer than 365 days." });
         }
 
         var meters = ApplyZoneScope(dbContext.Meters.AsNoTracking());
@@ -202,12 +222,11 @@ public sealed class ReportsController(MdmsDbContext dbContext) : ControllerBase
         }
 
         var meterIds = meters.Select(meter => meter.Id);
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var currentStart = today.AddDays(1 - days);
-        var previousStart = currentStart.AddDays(-days);
-        var endExclusive = today.AddDays(1);
+        var duration = rangeEnd.DayNumber - rangeStart.DayNumber + 1;
+        var previousStart = rangeStart.AddDays(-duration);
+        var currentEndExclusive = rangeEnd.AddDays(1);
         var fromUtc = new DateTimeOffset(previousStart.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
-        var toUtc = new DateTimeOffset(endExclusive.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var toUtc = new DateTimeOffset(currentEndExclusive.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
         var readings = await dbContext.MeterReadings
             .AsNoTracking()
             .Where(reading => meterIds.Contains(reading.MeterId)
@@ -219,26 +238,108 @@ public sealed class ReportsController(MdmsDbContext dbContext) : ControllerBase
         var usageByDate = readings
             .GroupBy(reading => DateOnly.FromDateTime(reading.ReadAtUtc.UtcDateTime))
             .ToDictionary(group => group.Key, group => group.Sum(reading => reading.ConsumptionKwh));
-        var bucketSize = days == 7 ? 1 : 7;
+        var bucketSize = period is null ? (days == 7 ? 1 : 7) : bucketDays;
         var trend = new List<UsageTrendPoint>();
-        for (var offset = 0; offset < days; offset += bucketSize)
+        for (var offset = 0; offset < duration; offset += bucketSize)
         {
-            var bucketDays = Math.Min(bucketSize, days - offset);
-            var currentBucketStart = currentStart.AddDays(offset);
+            var actualBucketDays = Math.Min(bucketSize, duration - offset);
+            var currentBucketStart = rangeStart.AddDays(offset);
             var previousBucketStart = previousStart.AddDays(offset);
-            var label = days == 7
+            var label = bucketSize == 1
                 ? currentBucketStart.ToString("dd MMM", CultureInfo.InvariantCulture)
-                : $"Week {trend.Count + 1}";
+                : bucketSize >= 365
+                    ? currentBucketStart.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)
+                    : $"{currentBucketStart:dd MMM} – {currentBucketStart.AddDays(actualBucketDays - 1):dd MMM}";
 
             trend.Add(new UsageTrendPoint(
                 label,
                 currentBucketStart,
-                currentBucketStart.AddDays(bucketDays - 1),
-                SumBucket(currentBucketStart, bucketDays, usageByDate),
-                SumBucket(previousBucketStart, bucketDays, usageByDate)));
+                currentBucketStart.AddDays(actualBucketDays - 1),
+                SumBucket(currentBucketStart, actualBucketDays, usageByDate),
+                SumBucket(previousBucketStart, actualBucketDays, usageByDate)));
         }
 
         return Ok(trend);
+    }
+
+    [HttpGet("zone-comparison")]
+    [Authorize(Roles = nameof(UserRole.EnterpriseAdmin))]
+    public async Task<ActionResult<ZoneComparisonResponse>> GetZoneComparison(
+        [FromQuery] string period = "month", [FromQuery] DateOnly? anchor = null, CancellationToken ct = default)
+    {
+        var selectedPeriod = period.ToLowerInvariant();
+        if (selectedPeriod is not ("week" or "month" or "year"))
+            return BadRequest(new { message = "Choose week, month, or year." });
+        var endDate = anchor ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        if (endDate > DateOnly.FromDateTime(DateTime.UtcNow))
+            return BadRequest(new { message = "The anchor date cannot be in the future." });
+
+        var labels = new List<string>();
+        var bucketStarts = new List<DateOnly>();
+        DateOnly startDate;
+        DateOnly endExclusive;
+        if (selectedPeriod == "week")
+        {
+            startDate = endDate.AddDays(-6);
+            endExclusive = endDate.AddDays(1);
+            for (var date = startDate; date <= endDate; date = date.AddDays(1))
+            {
+                bucketStarts.Add(date);
+                labels.Add(date.ToString("dd MMM", CultureInfo.InvariantCulture));
+            }
+        }
+        else if (selectedPeriod == "month")
+        {
+            var anchorMonth = new DateOnly(endDate.Year, endDate.Month, 1);
+            startDate = anchorMonth.AddMonths(-11);
+            endExclusive = anchorMonth.AddMonths(1);
+            for (var month = startDate; month < endExclusive; month = month.AddMonths(1))
+            {
+                bucketStarts.Add(month);
+                labels.Add(month.ToString("MMM yy", CultureInfo.InvariantCulture));
+            }
+        }
+        else
+        {
+            startDate = new DateOnly(endDate.Year, 1, 1);
+            endExclusive = startDate.AddYears(1);
+            for (var month = startDate; month < endExclusive; month = month.AddMonths(1))
+            {
+                bucketStarts.Add(month);
+                labels.Add(month.ToString("MMM", CultureInfo.InvariantCulture));
+            }
+        }
+
+        var zones = await dbContext.Zones.AsNoTracking().Where(zone => zone.IsActive)
+            .OrderBy(zone => zone.Name).Select(zone => new { zone.Id, zone.Name }).ToListAsync(ct);
+        var startUtc = new DateTimeOffset(startDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var endUtc = new DateTimeOffset(endExclusive.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var rows = await dbContext.MeterReadings.AsNoTracking()
+            .Where(reading => reading.Meter.Zone.IsActive && reading.ReadAtUtc >= startUtc && reading.ReadAtUtc < endUtc)
+            .GroupBy(reading => new { reading.Meter.ZoneId, reading.ReadAtUtc.Year, reading.ReadAtUtc.Month, reading.ReadAtUtc.Day })
+            .Select(group => new { group.Key.ZoneId, group.Key.Year, group.Key.Month, group.Key.Day, Kwh = group.Sum(reading => reading.ConsumptionKwh) })
+            .ToListAsync(ct);
+        var series = zones.Select(zone => new ZoneComparisonSeries(zone.Name, bucketStarts.Select(bucket => rows
+            .Where(row => row.ZoneId == zone.Id && (selectedPeriod == "week"
+                ? row.Year == bucket.Year && row.Month == bucket.Month && row.Day == bucket.Day
+                : row.Year == bucket.Year && row.Month == bucket.Month))
+            .Sum(row => row.Kwh)).ToArray())).ToArray();
+        return Ok(new ZoneComparisonResponse(labels, series));
+    }
+
+    [HttpGet("user-status")]
+    [Authorize(Roles = nameof(UserRole.EnterpriseAdmin))]
+    public async Task<ActionResult<UserStatusResponse>> GetUserStatus([FromQuery] int? year, CancellationToken ct)
+    {
+        var selectedYear = year ?? DateTime.UtcNow.Year;
+        if (selectedYear is < 2000 || selectedYear > DateTime.UtcNow.Year)
+            return BadRequest(new { message = "Choose a year from 2000 through the current year." });
+        var endExclusive = new DateTimeOffset(new DateTime(selectedYear + 1, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var users = dbContext.Users.AsNoTracking().Where(user => user.CreatedAtUtc < endExclusive);
+        var response = new UserStatusResponse(selectedYear,
+            await users.CountAsync(user => user.IsActive, ct),
+            await users.CountAsync(user => !user.IsActive, ct));
+        return Ok(response);
     }
 
     private static decimal SumBucket(
@@ -315,3 +416,10 @@ public sealed record UsageTrendPoint(
     DateOnly To,
     decimal CurrentKwh,
     decimal PreviousKwh);
+
+public sealed record ZoneComparisonResponse(IReadOnlyList<string> Labels, IReadOnlyList<ZoneComparisonSeries> Series);
+
+public sealed record ZoneComparisonSeries(string Zone, IReadOnlyList<decimal> Values);
+
+/// <summary>Users created on or before December 31 of the selected year, split by their current active state.</summary>
+public sealed record UserStatusResponse(int Year, int Active, int Deactivated);

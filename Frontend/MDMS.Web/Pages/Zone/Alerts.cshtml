@@ -15,8 +15,8 @@ else
 }
 @if (Model.SuccessNotice is not null) { <div class="success-banner" role="status">@Model.SuccessNotice</div> }
 <section class="panel bills-panel">
-    <div class="panel-heading"><div><h2>Alert log</h2><p>@Model.Alerts.Count matching alerts</p></div>
-        <form method="get" class="filter-form"><label class="visually-hidden" for="severity-filter">Filter by severity</label><select class="select-control" name="severity" id="severity-filter" onchange="this.form.submit()"><option value="All" selected="@(Model.Severity == "All")">All severity</option><option value="Critical" selected="@(Model.Severity == "Critical")">Critical</option><option value="Warning" selected="@(Model.Severity == "Warning")">Warning</option><option value="Info" selected="@(Model.Severity == "Info")">Info</option></select><label class="visually-hidden" for="alert-status">Filter by status</label><select class="select-control" name="status" id="alert-status" onchange="this.form.submit()"><option value="All" selected="@(Model.Status == "All")">All statuses</option><option value="Open" selected="@(Model.Status == "Open")">Open</option><option value="Investigating" selected="@(Model.Status == "Investigating")">Investigating</option><option value="Resolved" selected="@(Model.Status == "Resolved")">Resolved</option></select></form>
+    <div class="panel-heading"><div><h2>Alert log</h2><p>@Model.TotalCount matching alerts</p></div>
+        <form method="get" class="filter-form table-filter-form"><label>Search<input name="search" value="@Model.Search" placeholder="Title or customer"/></label><label>Meter<input name="meter" value="@Model.Meter" placeholder="Serial number"/></label><label>Severity<select class="select-control" name="severity"><option value="All">All severity</option><option value="Critical" selected="@(Model.Severity == "Critical")">Critical</option><option value="Warning" selected="@(Model.Severity == "Warning")">Warning</option><option value="Info" selected="@(Model.Severity == "Info")">Info</option></select></label><label>Status<select class="select-control" name="status"><option value="All">All statuses</option><option value="Open" selected="@(Model.Status == "Open")">Open</option><option value="Investigating" selected="@(Model.Status == "Investigating")">Investigating</option><option value="Resolved" selected="@(Model.Status == "Resolved")">Resolved</option></select></label><button class="button button-outline" type="submit">Apply filters</button></form>
     </div>
     @if (Model.PageError is not null)
     {
@@ -44,7 +44,7 @@ else
                 <td><span class="status-badge status-@alert.Severity.ToLowerInvariant()">@alert.Severity</span></td>
                 <td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", alert.Status)</td>
                 <td>@alert.CreatedAtUtc.ToOffset(TimeSpan.FromMinutes(330)).ToString("dd MMM yyyy, HH:mm")</td>
-                <td><form method="post" asp-page-handler="UpdateStatus" asp-route-id="@alert.Id" asp-route-severity="@Model.Severity" asp-route-status="@Model.Status" class="filter-form">
+        <td><form method="post" asp-page-handler="UpdateStatus" asp-route-id="@alert.Id" asp-route-severity="@Model.Severity" asp-route-status="@Model.Status" asp-route-search="@Model.Search" asp-route-meter="@Model.Meter" asp-route-page="@Model.CurrentPage" class="filter-form">
                     <label class="visually-hidden" for="alert-state-@alert.Id">Status for alert @alert.Id</label>
                     <select name="AlertStatus" id="alert-state-@alert.Id" class="select-control">
                         <option value="Open" selected="@(alert.Status == "Open")">Open</option>
@@ -58,3 +58,4 @@ else
         </tbody></table></div>
     }
 </section>
+@await Html.PartialAsync("/Pages/Shared/_Pagination.cshtml", new MDMS.Web.Models.PaginationViewModel("/Zone/Alerts", Model.CurrentPage, Model.TotalPages, Model.TotalCount, 25, "alerts", new Dictionary<string, string> { ["severity"] = Model.Severity == "All" ? "" : Model.Severity, ["status"] = Model.Status == "All" ? "" : Model.Status, ["search"] = Model.Search, ["meter"] = Model.Meter }))

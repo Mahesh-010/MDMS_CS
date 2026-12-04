@@ -3,12 +3,114 @@
 @{
     ViewData["Title"] = "Profile & settings";
     ViewData["Section"] = "Profile & settings";
+    var activeTab = Model.ActiveTab;
 }
-<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("YOUR ACCOUNT", "Profile & settings", "Manage your personal information and preferences."))</div>
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("YOUR ACCOUNT", "Profile & settings", "Manage your personal information, security, and preferences."))</div>
 @if (Model.PageError is not null) { <div class="alert alert-warning" role="alert">@Model.PageError</div> }
 @if (Model.SuccessNotice is not null) { <div class="alert alert-success" role="status">@Model.SuccessNotice</div> }
-<div class="content-grid settings-grid">
-    <section class="panel settings-panel"><div class="panel-heading"><div><h2>Personal information</h2><p>Update the details associated with your account</p></div></div><form method="post" asp-page-handler="Save"><div asp-validation-summary="ModelOnly" class="text-danger"></div><div class="form-grid"><label asp-for="Input.FullName">Full name<input asp-for="Input.FullName" class="form-control" autocomplete="name" /><span asp-validation-for="Input.FullName" class="text-danger"></span></label><label>Email address<input asp-for="Input.Email" class="form-control" readonly aria-describedby="email-help" /><small id="email-help">Contact support to change your sign-in email.</small></label><label>Phone number<input asp-for="Input.Phone" class="form-control" type="tel" autocomplete="tel" /><span asp-validation-for="Input.Phone" class="text-danger"></span></label></div><button class="button button-primary" type="submit">Save changes</button></form></section>
-    <section class="panel settings-panel"><div class="panel-heading"><div><h2>Security</h2><p>Keep your account protected</p></div></div><div class="setting-row"><div><strong>Password</strong><small>Use the secure password reset flow to change your password</small></div><a class="button button-outline" asp-page="/Auth/ForgotPassword">Update password</a></div></section>
-    <section class="panel settings-panel"><div class="panel-heading"><div><h2>Notifications</h2><p>Choose email and SMS notification preferences</p></div></div><form method="post" asp-page-handler="Save"><input type="hidden" asp-for="Input.FullName" /><input type="hidden" asp-for="Input.Phone" /><input type="hidden" asp-for="Input.Email" /><div class="preference-row"><div><strong>Email notifications</strong><small>Receive account and service updates by email</small></div><input asp-for="Input.EmailNotifications" aria-label="Email notifications" /></div><div class="preference-row"><div><strong>SMS notifications</strong><small>SMS delivery is saved as a preference; no SMS provider is configured</small></div><input asp-for="Input.SmsNotifications" aria-label="SMS notifications" /></div><button class="button button-primary" type="submit">Save preferences</button></form></section>
+
+<div class="profile-tabs" role="tablist" aria-label="Profile settings">
+    <button type="button" role="tab" id="profile-tab" aria-controls="profile-panel" aria-selected="@(activeTab == "profile" ? "true" : "false")" class="profile-tab @(activeTab == "profile" ? "active" : "")" data-tab-target="profile">Profile</button>
+    <button type="button" role="tab" id="security-tab" aria-controls="security-panel" aria-selected="@(activeTab == "security" ? "true" : "false")" class="profile-tab @(activeTab == "security" ? "active" : "")" data-tab-target="security">Security</button>
+    <button type="button" role="tab" id="notifications-tab" aria-controls="notifications-panel" aria-selected="@(activeTab == "notifications" ? "true" : "false")" class="profile-tab @(activeTab == "notifications" ? "active" : "")" data-tab-target="notifications">Notifications</button>
 </div>
+
+<section class="panel settings-panel profile-tab-panel" id="profile-panel" role="tabpanel" aria-labelledby="profile-tab" hidden="@(activeTab != "profile")">
+    <div class="panel-heading"><div><h2>Personal information</h2><p>Update the details associated with your account</p></div></div>
+    <form method="post" asp-page-handler="Save" data-disable-on-submit>
+        <input type="hidden" name="ActiveTab" value="profile" />
+        <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+        <div class="form-grid">
+            <label asp-for="Input.FullName">Full name<input asp-for="Input.FullName" class="form-control" autocomplete="name" /><span asp-validation-for="Input.FullName" class="text-danger"></span></label>
+            <label>Email address<input asp-for="Input.Email" class="form-control" readonly aria-describedby="email-help" /><small id="email-help">Contact support to change your sign-in email.</small></label>
+            <label>Phone number<input asp-for="Input.Phone" class="form-control" type="tel" autocomplete="tel" /><span asp-validation-for="Input.Phone" class="text-danger"></span></label>
+        </div>
+        <button class="button button-primary" type="submit">Save profile</button>
+    </form>
+</section>
+
+<section class="panel settings-panel profile-tab-panel" id="security-panel" role="tabpanel" aria-labelledby="security-tab" hidden="@(activeTab != "security")">
+    <div class="panel-heading"><div><h2>Change password</h2><p>Choose a new password for your account.</p></div></div>
+    <form method="post" asp-page-handler="ChangePassword" data-disable-on-submit id="change-password-form">
+        <input type="hidden" name="ActiveTab" value="security" />
+        <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+        <div class="form-grid password-form-grid">
+            <label asp-for="Password.CurrentPassword">Current password
+                <span class="password-input-wrap"><input asp-for="Password.CurrentPassword" class="form-control" autocomplete="current-password" /><button type="button" class="password-visibility-toggle" data-password-toggle="#Password_CurrentPassword">Show</button></span>
+                <span asp-validation-for="Password.CurrentPassword" class="text-danger"></span>
+            </label>
+            <label asp-for="Password.NewPassword">New password
+                <span class="password-input-wrap"><input asp-for="Password.NewPassword" class="form-control" autocomplete="new-password" /><button type="button" class="password-visibility-toggle" data-password-toggle="#Password_NewPassword">Show</button></span>
+                <small>At least 12 characters, with uppercase, lowercase, number, and special character.</small>
+                <span asp-validation-for="Password.NewPassword" class="text-danger"></span>
+            </label>
+            <label asp-for="Password.ConfirmPassword">Confirm new password
+                <span class="password-input-wrap"><input asp-for="Password.ConfirmPassword" class="form-control" autocomplete="new-password" /><button type="button" class="password-visibility-toggle" data-password-toggle="#Password_ConfirmPassword">Show</button></span>
+                <span asp-validation-for="Password.ConfirmPassword" class="text-danger"></span>
+            </label>
+        </div>
+        <button class="button button-primary" type="submit" data-saving-text="Saving…">Change password</button>
+    </form>
+</section>
+
+<section class="panel settings-panel profile-tab-panel" id="notifications-panel" role="tabpanel" aria-labelledby="notifications-tab" hidden="@(activeTab != "notifications")">
+    <div class="panel-heading"><div><h2>Notification preferences</h2><p>Choose how you receive account and service updates.</p></div></div>
+    <form method="post" asp-page-handler="Save" data-disable-on-submit>
+        <input type="hidden" name="ActiveTab" value="notifications" />
+        <input type="hidden" asp-for="Input.FullName" />
+        <input type="hidden" asp-for="Input.Phone" />
+        <input type="hidden" asp-for="Input.Email" />
+        <div class="preference-row"><div><strong>Email notifications</strong><small>Receive account and service updates by email</small></div><input asp-for="Input.EmailNotifications" aria-label="Email notifications" /></div>
+        <div class="preference-row"><div><strong>SMS notifications</strong><small>SMS delivery is saved as a preference; no SMS provider is configured</small></div><input asp-for="Input.SmsNotifications" aria-label="SMS notifications" /></div>
+        <button class="button button-primary" type="submit">Save preferences</button>
+    </form>
+</section>
+
+@section Scripts {
+    <script>
+        document.querySelectorAll("[data-tab-target]").forEach(button => {
+            button.addEventListener("click", () => {
+                const tab = button.dataset.tabTarget;
+                document.querySelectorAll("[data-tab-target]").forEach(item => {
+                    const selected = item === button;
+                    item.setAttribute("aria-selected", selected ? "true" : "false");
+                    item.classList.toggle("active", selected);
+                });
+                document.querySelectorAll(".profile-tab-panel").forEach(panel => {
+                    panel.hidden = panel.id !== `${tab}-panel`;
+                });
+            });
+        });
+
+        document.querySelectorAll("[data-password-toggle]").forEach(button => {
+            button.addEventListener("click", () => {
+                const input = document.querySelector(button.dataset.passwordToggle);
+                if (!input) return;
+                const show = input.type === "password";
+                input.type = show ? "text" : "password";
+                button.textContent = show ? "Hide" : "Show";
+            });
+        });
+
+        const newPassword = document.getElementById("Password_NewPassword");
+        const confirmPassword = document.getElementById("Password_ConfirmPassword");
+        const validateMatch = () => {
+            if (!newPassword || !confirmPassword) return;
+            confirmPassword.setCustomValidity(confirmPassword.value && confirmPassword.value !== newPassword.value
+                ? "The confirmation password does not match."
+                : "");
+        };
+        newPassword?.addEventListener("input", validateMatch);
+        confirmPassword?.addEventListener("input", validateMatch);
+
+        document.querySelectorAll("form[data-disable-on-submit]").forEach(form => {
+            form.addEventListener("submit", () => {
+                const submit = form.querySelector("button[type=submit]");
+                if (!submit) return;
+                submit.disabled = true;
+                submit.dataset.originalText = submit.textContent;
+                submit.textContent = submit.dataset.savingText || "Saving…";
+            });
+        });
+    </script>
+}

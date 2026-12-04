@@ -15,5 +15,6 @@ public sealed class ImportJob
     public int ErrorRows { get; set; }
     public string Status { get; set; } = "Completed";
     public string Summary { get; set; } = "";
+    public string RowResultsJson { get; set; } = "[]";
     public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 }
