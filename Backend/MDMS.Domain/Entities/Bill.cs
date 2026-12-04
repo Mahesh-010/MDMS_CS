@@ -9,6 +9,6 @@ public sealed class Bill
     public DateOnly PeriodEnd { get; set; }
     public DateOnly DueDate { get; set; }
     public decimal AmountInr { get; set; }
-    public string Status { get; set; } = "Unpaid";
+    public string Status { get; set; } = "Due";
     public ICollection<BillDay> Days { get; set; } = new List<BillDay>();
 }

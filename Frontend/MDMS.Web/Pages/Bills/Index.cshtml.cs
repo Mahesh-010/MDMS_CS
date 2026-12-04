@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using MDMS.Web.Services.ApiClient;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -39,7 +40,7 @@ public sealed class IndexModel(IBillsApiClient billsApi, ILogger<IndexModel> log
         {
             return RedirectToPage("/Errors/AccessDenied");
         }
-        catch (Exception exception) when (exception is ApiClientException or HttpRequestException or InvalidDataException)
+        catch (Exception exception) when (exception is ApiClientException or HttpRequestException or InvalidDataException or JsonException)
         {
             logger.LogError(exception, "Could not load the signed-in customer's bills.");
             PageError = "Your bills are temporarily unavailable. Please try again.";
