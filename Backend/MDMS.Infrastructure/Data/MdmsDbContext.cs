@@ -13,6 +13,7 @@ public sealed class MdmsDbContext(DbContextOptions<MdmsDbContext> options) : DbC
     public DbSet<MeterAlert> Alerts => Set<MeterAlert>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<ZoneSettings> ZoneSettings => Set<ZoneSettings>();
+    public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -92,6 +93,18 @@ public sealed class MdmsDbContext(DbContextOptions<MdmsDbContext> options) : DbC
             entity.HasOne(settings => settings.Zone)
                 .WithOne()
                 .HasForeignKey<ZoneSettings>(settings => settings.ZoneId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PasswordResetToken>(entity =>
+        {
+            entity.HasIndex(token => token.TokenHash).IsUnique();
+            entity.HasIndex(token => token.UserId);
+            entity.Property(token => token.TokenHash).HasMaxLength(64).IsRequired();
+            entity.Property(token => token.UsedAtUtc).IsConcurrencyToken();
+            entity.HasOne(token => token.User)
+                .WithMany()
+                .HasForeignKey(token => token.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

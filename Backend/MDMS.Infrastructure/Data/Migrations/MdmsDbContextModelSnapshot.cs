@@ -235,6 +235,40 @@ namespace MDMS.Infrastructure.Data.Migrations
                     b.ToTable("MeterReadings");
                 });
 
+            modelBuilder.Entity("MDMS.Domain.Entities.PasswordResetToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset?>("UsedAtUtc")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("PasswordResetTokens");
+                });
+
             modelBuilder.Entity("MDMS.Domain.Entities.Zone", b =>
                 {
                     b.Property<Guid>("Id")
@@ -372,6 +406,17 @@ namespace MDMS.Infrastructure.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Meter");
+                });
+
+            modelBuilder.Entity("MDMS.Domain.Entities.PasswordResetToken", b =>
+                {
+                    b.HasOne("MDMS.Domain.Entities.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("MDMS.Domain.Entities.ZoneSettings", b =>

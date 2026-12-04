@@ -93,9 +93,25 @@ Run the API from the repository root:
 dotnet run --project Backend\MDMS.API\MDMS.API.csproj
 ```
 
+Password recovery uses a one-time token stored as a SHA-256 hash and expires after 30 minutes. Configure an SMTP relay and the public Razor reset-page URL with User Secrets or environment variables; never commit SMTP credentials:
+
+```powershell
+$api = "Backend\MDMS.API\MDMS.API.csproj"
+dotnet user-secrets set "Smtp:Host" "<smtp-host>" --project $api
+dotnet user-secrets set "Smtp:Port" "587" --project $api
+dotnet user-secrets set "Smtp:UseSsl" "false" --project $api
+dotnet user-secrets set "Smtp:Username" "<smtp-username>" --project $api
+dotnet user-secrets set "Smtp:Password" "<smtp-password>" --project $api
+dotnet user-secrets set "Smtp:FromEmail" "<verified-sender-address>" --project $api
+dotnet user-secrets set "Smtp:FromName" "Meterwise" --project $api
+dotnet user-secrets set "PasswordReset:ResetPageUrl" "https://<public-web-host>/Auth/ResetPassword" --project $api
+```
+
+For a local SMTP test relay that does not require authentication, omit the username and password and configure its host/port. The forgot-password endpoint always returns the same accepted response for existing and unknown accounts; requests are rate limited to five per IP per 15 minutes. Email delivery runs in a background queue; SMTP failures are logged and do not reveal whether the account exists.
+
 `POST /api/auth/register` creates an End-user account and returns a signed JWT; duplicate emails are rejected. `POST /api/auth/login` accepts `email`, `password`, and one of `EndUser`, `ZoneAdmin`, or `EnterpriseAdmin`; the selected role must match the stored account. `GET /api/auth/me` returns the authenticated account identity. Enterprise-wide user activation, zone, and audit-log management require Enterprise Admin; Zone Admin customer activation is limited to the assigned zone. Meter, alert, customer, and report endpoints require Zone Admin or Enterprise Admin, and Zone Admin requests are scoped to their assigned zone. Monthly usage is scoped to the authenticated user, zone, or organization. Bill and meter-reading endpoints enforce the requesting account's role and ownership/zone scope. The API health check is available at `/health`.
 
-The API includes `GET/POST /api/users`, `PATCH /api/users/{id}/status`, `PATCH /api/users/{id}/password` (Enterprise Admin only; password resets are audit logged and stored as hashes), `GET /api/zone-customers`, `PATCH /api/zone-customers/{id}/status`, `GET/POST/PUT/DELETE /api/zones`, `GET/POST /api/meters`, `GET/PUT/DELETE /api/meters/{id}`, `PATCH /api/meters/{id}/status`, `GET /api/meters/{id}/readings`, `GET /api/bills`, `GET /api/alerts`, `PATCH /api/alerts/{id}/status`, `GET/PUT /api/zone-settings`, `GET /api/audit-logs`, `GET /api/reports/summary`, `GET /api/reports/usage?months=6|12`, and `GET /api/reports/trend?days=7|30|90` (optional `meterId`; zone-scoped daily/weekly totals for the current and preceding period). Deletes deactivate zones/meters rather than removing historical records.
+The API includes `POST /api/auth/forgot-password` and `POST /api/auth/reset-password` for email recovery; `GET/POST /api/users`, `PATCH /api/users/{id}/status`, `PATCH /api/users/{id}/password` (Enterprise Admin only; admin password resets are audit logged and stored as hashes), `GET /api/zone-customers`, `PATCH /api/zone-customers/{id}/status`, `GET/POST/PUT/DELETE /api/zones`, `GET/POST /api/meters`, `GET/PUT/DELETE /api/meters/{id}`, `PATCH /api/meters/{id}/status`, `GET /api/meters/{id}/readings`, `GET /api/bills`, `GET /api/alerts`, `PATCH /api/alerts/{id}/status`, `GET/PUT /api/zone-settings`, `GET /api/audit-logs`, `GET /api/reports/summary`, `GET /api/reports/usage?months=6|12`, and `GET /api/reports/trend?days=7|30|90` (optional `meterId`; zone-scoped daily/weekly totals for the current and preceding period). Deletes deactivate zones/meters rather than removing historical records.
 
 The repository pins the EF command-line tool. Restore it from the repository root before using EF commands:
 
