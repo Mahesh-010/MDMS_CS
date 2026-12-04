@@ -20,13 +20,40 @@ public sealed class AuthService(
         var user = await users.FindByEmailAsync(normalizedEmail, cancellationToken);
         if (user is null
             || !user.IsActive
+            || user.IsSetupPending
             || user.Role != requestedRole
             || (user.Role == UserRole.ZoneAdmin
                 && (user.ZoneId is null || user.Zone is null || !user.Zone.IsActive))
             || !passwordHashService.VerifyPassword(user, user.PasswordHash, command.Password))
         {
+            if (user is not null)
+            {
+                await users.AddAuditLogAsync(new AuditLog
+                {
+                    UserId = user.Id,
+                    ZoneId = user.ZoneId,
+                    Action = "Login",
+                    EntityType = nameof(AppUser),
+                    EntityId = user.Id.ToString(),
+                    Outcome = "Failed",
+                    Details = "Invalid credentials, inactive state, or role mismatch."
+                }, cancellationToken);
+            }
+
             return null;
         }
+
+        user.LastLoginAtUtc = DateTimeOffset.UtcNow;
+        await users.AddAuditLogAsync(new AuditLog
+        {
+            UserId = user.Id,
+            ZoneId = user.ZoneId,
+            Action = "Login",
+            EntityType = nameof(AppUser),
+            EntityId = user.Id.ToString(),
+            Outcome = "Success",
+            Details = $"Signed in as {user.Role}."
+        }, cancellationToken);
 
         var token = tokenService.CreateToken(user);
         return new LoginResult(
@@ -37,29 +64,24 @@ public sealed class AuthService(
             token.ExpiresAtUtc);
     }
 
-    public async Task<LoginResult?> RegisterEndUserAsync(
-        RegisterEndUserCommand command,
-        CancellationToken cancellationToken)
+    public async Task LogoutAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var user = new AppUser
+        var user = await users.FindByIdAsync(userId, cancellationToken);
+        if (user is null)
         {
-            FullName = command.FullName.Trim(),
-            Email = command.Email.Trim().ToLowerInvariant(),
-            Role = UserRole.EndUser
-        };
-        user.PasswordHash = passwordHashService.HashPassword(user, command.Password);
-
-        if (!await users.TryAddAsync(user, cancellationToken))
-        {
-            return null;
+            return;
         }
 
-        var token = tokenService.CreateToken(user);
-        return new LoginResult(
-            token.AccessToken,
-            user.FullName,
-            user.Email,
-            user.Role.ToString(),
-            token.ExpiresAtUtc);
+        user.TokenVersion++;
+        await users.AddAuditLogAsync(new AuditLog
+        {
+            UserId = user.Id,
+            ZoneId = user.ZoneId,
+            Action = "Logout",
+            EntityType = nameof(AppUser),
+            EntityId = user.Id.ToString(),
+            Outcome = "Success",
+            Details = "User signed out and invalidated active tokens."
+        }, cancellationToken);
     }
 }

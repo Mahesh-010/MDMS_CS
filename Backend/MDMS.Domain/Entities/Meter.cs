@@ -10,7 +10,9 @@ public sealed class Meter
     public Zone Zone { get; set; } = null!;
     public string Address { get; set; } = "";
     public string Status { get; set; } = "Active";
+    public string TariffCategory { get; set; } = "Residential";
     public DateOnly InstalledOn { get; set; }
+    public Guid ConcurrencyStamp { get; set; } = Guid.NewGuid();
     public ICollection<MeterReading> Readings { get; set; } = new List<MeterReading>();
     public ICollection<Bill> Bills { get; set; } = new List<Bill>();
 }

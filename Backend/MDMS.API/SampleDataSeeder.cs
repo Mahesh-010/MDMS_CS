@@ -17,10 +17,10 @@ internal static class SampleDataSeeder
 
     private static readonly ZoneProfile[] ZoneProfiles =
     [
-        new("MNG-CENTRAL", "Mangalore", "Mangalore", null),
-        new("UDU-CENTRAL", "Udupi", "Udupi", null),
-        new("SURATHKAL", "Surathkal", "Surathkal", "MNG-NORTH"),
-        new("MULKI", "Mulki", "Mulki", "MNG-SOUTH")
+        new("MNG-CENTRAL", "Mangalore", "Mangalore", null, 12.9141, 74.8560),
+        new("UDU-CENTRAL", "Udupi", "Udupi", null, 13.3409, 74.7421),
+        new("SURATHKAL", "Surathkal", "Surathkal", "MNG-NORTH", 13.0067, 74.7943),
+        new("MULKI", "Mulki", "Mulki", "MNG-SOUTH", 13.0910, 74.7935)
     ];
 
     private static readonly CustomerProfile[] BaseProfiles =
@@ -157,7 +157,9 @@ internal static class SampleDataSeeder
                     Code = profile.Code,
                     Name = profile.Name,
                     City = profile.City,
-                    State = "Karnataka"
+                    State = "Karnataka",
+                    Latitude = profile.Latitude,
+                    Longitude = profile.Longitude
                 };
                 dbContext.Zones.Add(zone);
             }
@@ -167,6 +169,8 @@ internal static class SampleDataSeeder
             zone.Name = profile.Name;
             zone.City = profile.City;
             zone.State = "Karnataka";
+            zone.Latitude ??= profile.Latitude;
+            zone.Longitude ??= profile.Longitude;
             zonesByCode[profile.Code] = zone;
             if (!zone.IsActive)
             {
@@ -544,7 +548,7 @@ internal static class SampleDataSeeder
         _ => "Resolved"
     };
 
-    private sealed record ZoneProfile(string Code, string Name, string City, string? LegacyCode);
+    private sealed record ZoneProfile(string Code, string Name, string City, string? LegacyCode, double Latitude, double Longitude);
 
     private sealed record CustomerProfile(string FullName, string ZoneCode, string Area);
 

@@ -22,11 +22,19 @@ public sealed class UsersModel(
     public string? PageError { get; private set; }
     public string? SuccessNotice { get; private set; }
 
+    [BindProperty]
+    public CreateCustomerInput Input { get; set; } = new();
+
     public async Task OnGetAsync(string? search, Guid? userId, string? notice, CancellationToken cancellationToken)
     {
         Search = search?.Trim() ?? "";
         SelectedUserId = userId;
-        SuccessNotice = notice == "status" ? "Customer account status updated." : null;
+        SuccessNotice = notice switch
+        {
+            "status" => "Customer account status updated.",
+            "created" => "Customer account created. An account setup email has been queued.",
+            _ => null
+        };
 
         try
         {
@@ -68,6 +76,54 @@ public sealed class UsersModel(
         {
             logger.LogError(exception, "The MDMS API returned invalid zone customer data.");
             PageError = "Customer records are temporarily unavailable.";
+        }
+    }
+
+    public async Task<IActionResult> OnPostCreateCustomerAsync(CancellationToken cancellationToken)
+    {
+        if (!ModelState.IsValid)
+        {
+            await OnGetAsync(null, null, null, cancellationToken);
+            return Page();
+        }
+
+        try
+        {
+            using var client = CreateApiClient();
+            using var response = await client.PostAsJsonAsync(
+                "api/zone-customers",
+                new { Input.FullName, Input.Email },
+                cancellationToken);
+
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                return RedirectToPage("/Auth/Login");
+            }
+
+            if (response.StatusCode == HttpStatusCode.Conflict)
+            {
+                ModelState.AddModelError("Input.Email", "An account with that email already exists.");
+                await OnGetAsync(null, null, null, cancellationToken);
+                return Page();
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var error = await response.Content.ReadFromJsonAsync<ApiError>(cancellationToken);
+                PageError = error?.Message ?? error?.Detail ?? "The customer account could not be created.";
+                await OnGetAsync(null, null, null, cancellationToken);
+                return Page();
+            }
+
+            return RedirectToPage(new { notice = "created" });
+        }
+        catch (HttpRequestException exception)
+        {
+            logger.LogError(exception, "The MDMS API could not create a zone customer.");
+            PageError = "Customer account creation is temporarily unavailable.";
+            await OnGetAsync(null, null, null, cancellationToken);
+            return Page();
         }
     }
 
@@ -144,5 +200,17 @@ public sealed class UsersModel(
         DateTimeOffset? LastReadAtUtc,
         decimal? LatestConsumptionKwh);
 
-    private sealed record ApiError(string? Message);
+    public sealed class CreateCustomerInput
+    {
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.StringLength(160, MinimumLength = 2)]
+        public string FullName { get; set; } = "";
+
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.EmailAddress]
+        [System.ComponentModel.DataAnnotations.StringLength(320)]
+        public string Email { get; set; } = "";
+    }
+
+    private sealed record ApiError(string? Message, string? Detail);
 }

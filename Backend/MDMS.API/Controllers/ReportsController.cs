@@ -1,10 +1,12 @@
 using System.Globalization;
 using System.Security.Claims;
+using System.Text;
 using MDMS.Domain.Entities;
 using MDMS.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using QuestPDF.Fluent;
 
 namespace MDMS.API.Controllers;
 
@@ -13,6 +15,80 @@ namespace MDMS.API.Controllers;
 [Authorize(Roles = "EndUser,ZoneAdmin,EnterpriseAdmin")]
 public sealed class ReportsController(MdmsDbContext dbContext) : ControllerBase
 {
+    [HttpGet("consumption.csv")]
+    public async Task<IActionResult> ExportConsumptionCsv([FromQuery] DateOnly from, [FromQuery] DateOnly to,
+        [FromQuery] Guid? zoneId, [FromQuery] Guid? meterId, CancellationToken ct)
+    {
+        var export = await GetExportDataAsync(from, to, zoneId, meterId, ct);
+        if (export.Error is not null) return BadRequest(new { message = export.Error });
+        if (export.Rows is null) return NotFound();
+        var csv = new StringBuilder("Date,Zone,Meter ID,Consumption (kWh)\r\n");
+        foreach (var row in export.Rows)
+            csv.Append(Csv(row.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))).Append(',')
+                .Append(Csv(row.ZoneName)).Append(',').Append(Csv(row.MeterSerial)).Append(',')
+                .Append(row.ConsumptionKwh.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
+        return File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv.ToString())).ToArray(), "text/csv; charset=utf-8", "consumption-report.csv");
+    }
+
+    [HttpGet("consumption.pdf")]
+    public async Task<IActionResult> ExportConsumptionPdf([FromQuery] DateOnly from, [FromQuery] DateOnly to,
+        [FromQuery] Guid? zoneId, [FromQuery] Guid? meterId, CancellationToken ct)
+    {
+        var export = await GetExportDataAsync(from, to, zoneId, meterId, ct);
+        if (export.Error is not null) return BadRequest(new { message = export.Error });
+        if (export.Rows is null) return NotFound();
+        var generatedAt = DateTimeOffset.UtcNow;
+        var pdf = Document.Create(document => document.Page(page =>
+        {
+            page.Margin(36);
+            page.Header().Column(column =>
+            {
+                column.Item().Text("MDMS Consumption Report").FontSize(20).Bold();
+                column.Item().Text($"Period: {from:dd MMM yyyy} – {to:dd MMM yyyy} · Generated {generatedAt:dd MMM yyyy HH:mm} UTC");
+                column.Item().Text(export.Context);
+            });
+            page.Content().PaddingTop(18).Table(table =>
+            {
+                table.ColumnsDefinition(columns => { columns.RelativeColumn(1); columns.RelativeColumn(2); columns.RelativeColumn(2); columns.RelativeColumn(1); });
+                table.Header(header => { header.Cell().Text("Date").Bold(); header.Cell().Text("Zone").Bold(); header.Cell().Text("Meter").Bold(); header.Cell().Text("kWh").Bold(); });
+                foreach (var row in export.Rows)
+                {
+                    table.Cell().Text(row.Date.ToString("dd MMM yyyy", CultureInfo.InvariantCulture));
+                    table.Cell().Text(row.ZoneName);
+                    table.Cell().Text(row.MeterSerial);
+                    table.Cell().Text(row.ConsumptionKwh.ToString("N3", CultureInfo.InvariantCulture));
+                }
+            });
+        })).GeneratePdf();
+        return File(pdf, "application/pdf", "consumption-report.pdf");
+    }
+
+    private async Task<ExportResult> GetExportDataAsync(DateOnly from, DateOnly to, Guid? zoneId, Guid? meterId, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        if (from == default || to == default || from > to || to > today || to.DayNumber - from.DayNumber > 365)
+            return new ExportResult("Choose a valid date range no later than today and no longer than 366 days.", null, "");
+        var meters = ApplyZoneScope(dbContext.Meters.AsNoTracking());
+        if (zoneId is Guid selectedZone) meters = meters.Where(meter => meter.ZoneId == selectedZone);
+        if (meterId is Guid selectedMeter) meters = meters.Where(meter => meter.Id == selectedMeter);
+        var ids = meters.Select(meter => meter.Id);
+        if (meterId.HasValue && !await meters.AnyAsync(ct)) return new ExportResult(null, null, "");
+        var start = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var end = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var readings = await dbContext.MeterReadings.AsNoTracking().Where(reading => ids.Contains(reading.MeterId) && reading.ReadAtUtc >= start && reading.ReadAtUtc < end)
+            .Select(reading => new { reading.ReadAtUtc, reading.ConsumptionKwh, reading.Meter.SerialNumber, ZoneName = reading.Meter.Zone.Name })
+            .OrderBy(reading => reading.ReadAtUtc).ThenBy(reading => reading.SerialNumber).ToListAsync(ct);
+        var context = zoneId is Guid zid ? await dbContext.Zones.Where(zone => zone.Id == zid).Select(zone => zone.Name).SingleOrDefaultAsync(ct) ?? "Selected zone" : "All permitted zones";
+        if (meterId.HasValue) context += $" · Meter {readings.FirstOrDefault()?.SerialNumber ?? "selected meter"}";
+        return new ExportResult(null, readings.Select(row => new ExportRow(DateOnly.FromDateTime(row.ReadAtUtc.UtcDateTime), row.ZoneName, row.SerialNumber, row.ConsumptionKwh)).ToArray(), context);
+    }
+
+    private static string Csv(string value)
+    {
+        var safe = value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r' ? "'" + value : value;
+        return "\"" + safe.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+    }
+
     [HttpGet("usage")]
     [ProducesResponseType<IReadOnlyList<UsageMonthResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -184,6 +260,9 @@ public sealed class ReportsController(MdmsDbContext dbContext) : ControllerBase
 
         return total;
     }
+
+    private sealed record ExportRow(DateOnly Date, string ZoneName, string MeterSerial, decimal ConsumptionKwh);
+    private sealed record ExportResult(string? Error, IReadOnlyList<ExportRow>? Rows, string Context);
 
     private IQueryable<Meter> ApplyZoneScope(IQueryable<Meter> query)
     {

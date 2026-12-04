@@ -14,6 +14,24 @@ else
     <div class="demo-banner"><span aria-hidden="true">ⓘ</span> Customer accounts and meter assignments are loaded from MDMS.</div>
 }
 @if (Model.SuccessNotice is not null) { <div class="success-banner" role="status">@Model.SuccessNotice</div> }
+@if (User.IsInRole("ZoneAdmin"))
+{
+    <section class="panel settings-panel">
+        <div class="panel-heading"><div><h2>Create customer account</h2><p>The customer will receive a secure link to set their password.</p></div></div>
+        <form method="post" asp-page-handler="CreateCustomer" class="filter-form">
+            <div asp-validation-summary="ModelOnly" class="validation-summary" role="alert"></div>
+            <label asp-for="Input.FullName">Full name
+                <input asp-for="Input.FullName" class="form-control" autocomplete="name" />
+            </label>
+            <span asp-validation-for="Input.FullName" class="field-validation"></span>
+            <label asp-for="Input.Email">Email address
+                <input asp-for="Input.Email" class="form-control" type="email" autocomplete="email" />
+            </label>
+            <span asp-validation-for="Input.Email" class="field-validation"></span>
+            <button class="button button-primary" type="submit">Create customer</button>
+        </form>
+    </section>
+}
 <section class="panel bills-panel">
     <div class="panel-heading"><div><h2>Zone customers</h2><p>@Model.Customers.Count customer accounts</p></div><form method="get" class="filter-form"><label class="visually-hidden" for="customer-search">Search customers</label><input id="customer-search" name="search" value="@Model.Search" class="form-control search-control" placeholder="Search name or email" /><button class="button button-outline" type="submit">Search</button></form></div>
     @if (Model.PageError is not null)

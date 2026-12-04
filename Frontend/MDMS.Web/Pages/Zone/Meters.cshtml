@@ -10,6 +10,7 @@
     @await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ZONE OPERATIONS", "Meter management", $"Meters and latest readings in {Model.ZoneName}."))
     <a class="button button-primary" asp-page="/Zone/Meters" asp-route-add="true" asp-fragment="add-meter">＋ Add meter</a>
 </div>
+<p><a class="button button-outline" asp-page-handler="ExportCsv" asp-route-search="@Model.Search" asp-route-status="@Model.Status">Export filtered CSV</a></p>
 @if (Model.PageError is not null)
 {
     <div class="demo-banner" role="alert">@Model.PageError</div>

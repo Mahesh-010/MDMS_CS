@@ -10,4 +10,5 @@ public sealed class Bill
     public DateOnly DueDate { get; set; }
     public decimal AmountInr { get; set; }
     public string Status { get; set; } = "Unpaid";
+    public ICollection<BillDay> Days { get; set; } = new List<BillDay>();
 }

@@ -1,4 +1,8 @@
+using System.ComponentModel.DataAnnotations;
+using System.Security.Cryptography;
 using System.Security.Claims;
+using MDMS.API.Services;
+using MDMS.Application.Authentication;
 using MDMS.Domain.Entities;
 using MDMS.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
@@ -10,8 +14,76 @@ namespace MDMS.API.Controllers;
 [ApiController]
 [Route("api/zone-customers")]
 [Authorize(Roles = "ZoneAdmin,EnterpriseAdmin")]
-public sealed class ZoneCustomersController(MdmsDbContext dbContext) : ControllerBase
+public sealed class ZoneCustomersController(
+    MdmsDbContext dbContext,
+    IPasswordHashService passwordHashService,
+    IPasswordResetService passwordResetService) : ControllerBase
 {
+    [HttpPost]
+    [ProducesResponseType<ZoneCustomerResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ZoneCustomerResponse>> CreateCustomer(
+        CreateZoneCustomerRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!User.IsInRole(nameof(UserRole.ZoneAdmin)))
+        {
+            return Forbid();
+        }
+
+        if (!Guid.TryParse(User.FindFirstValue("zone_id"), out var zoneId)
+            || !await dbContext.Zones.AnyAsync(
+                zone => zone.Id == zoneId && zone.IsActive,
+                cancellationToken))
+        {
+            return Forbid();
+        }
+
+        var email = request.Email.Trim().ToLowerInvariant();
+        if (await dbContext.Users.AnyAsync(user => user.Email == email, cancellationToken))
+        {
+            return Conflict(new { message = "An account with that email already exists." });
+        }
+
+        var customer = new AppUser
+        {
+            FullName = request.FullName.Trim(),
+            Email = email,
+            Role = UserRole.EndUser,
+            ZoneId = zoneId,
+            IsSetupPending = true
+        };
+        var temporaryPassword = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
+        customer.PasswordHash = passwordHashService.HashPassword(customer, temporaryPassword);
+
+        dbContext.Users.Add(customer);
+        dbContext.AuditLogs.Add(new AuditLog
+        {
+            UserId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId) ? actorId : null,
+            ZoneId = zoneId,
+            Action = "Create",
+            EntityType = nameof(AppUser),
+            EntityId = customer.Id.ToString(),
+            Outcome = "Success",
+            Details = "Zone Admin provisioned an End-user account."
+        });
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await passwordResetService.SendAccountSetupAsync(customer.Id, cancellationToken);
+
+        return StatusCode(
+            StatusCodes.Status201Created,
+            new ZoneCustomerResponse(
+                customer.Id,
+                customer.FullName,
+                customer.Email,
+                customer.IsActive,
+                customer.ZoneId,
+                null,
+                0));
+    }
+
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<ZoneCustomerResponse>>> GetCustomers(
         [FromQuery] Guid? zoneId,
@@ -125,6 +197,15 @@ public sealed class ZoneCustomersController(MdmsDbContext dbContext) : Controlle
 public sealed record UpdateZoneCustomerStatusRequest
 {
     public required bool IsActive { get; init; }
+}
+
+public sealed class CreateZoneCustomerRequest
+{
+    [Required, StringLength(160, MinimumLength = 2)]
+    public string FullName { get; init; } = "";
+
+    [Required, EmailAddress, StringLength(320)]
+    public string Email { get; init; } = "";
 }
 
 public sealed record ZoneCustomerResponse(

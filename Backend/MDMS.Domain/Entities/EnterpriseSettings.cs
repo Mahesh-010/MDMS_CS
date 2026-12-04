@@ -1,23 +1,16 @@
-
 namespace MDMS.Domain.Entities;
 
-public class EnterpriseSettings
+public sealed class EnterpriseSettings
 {
-    public int Id { get; set; }
-
-    public int DataRetentionPeriod { get; set; }
-
-    public int AutoLogoutDuration { get; set; }
-
-    public int AuditLogRetentionPeriod { get; set; }
-
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public int DataRetentionDays { get; set; } = 365;
+    public int AutoLogoutMinutes { get; set; } = 60;
+    public int AuditLogRetentionDays { get; set; } = 365;
     public string TimeZone { get; set; } = "Asia/Kolkata";
-
-    public string DefaultLanguage { get; set; } = "English";
-
+    public string DefaultLanguage { get; set; } = "en-IN";
     public string Currency { get; set; } = "INR";
-
-    public bool EmailNotificationsEnabled { get; set; }
-
+    public bool EmailNotificationsEnabled { get; set; } = true;
     public bool SmsNotificationsEnabled { get; set; }
+    public DateTimeOffset UpdatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
+    public Guid ConcurrencyStamp { get; set; } = Guid.NewGuid();
 }

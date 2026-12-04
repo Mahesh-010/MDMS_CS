@@ -66,48 +66,6 @@ public sealed class AuthServiceTests
         Assert.Null(result);
     }
 
-    [Fact]
-    public async Task RegisterEndUserCreatesHashedAccountAndIssuesToken()
-    {
-        var users = new FakeUserRepository();
-        var passwords = new FakePasswordHashService();
-        var tokens = new FakeTokenService();
-        var service = new AuthService(users, passwords, tokens);
-
-        var result = await service.RegisterEndUserAsync(
-            new RegisterEndUserCommand("  New Customer ", " CUSTOMER@EXAMPLE.IN ", "a-long-password"),
-            CancellationToken.None);
-
-        Assert.NotNull(result);
-        Assert.Equal("New Customer", result.FullName);
-        Assert.Equal("customer@example.in", result.Email);
-        Assert.Equal(nameof(UserRole.EndUser), result.Role);
-        Assert.Equal(1, tokens.IssuedCount);
-        Assert.Single(users.Accounts);
-        Assert.Equal(UserRole.EndUser, users.Accounts[0].Role);
-        Assert.Null(users.Accounts[0].ZoneId);
-        Assert.Equal("hashed:a-long-password", users.Accounts[0].PasswordHash);
-    }
-
-    [Fact]
-    public async Task RegisterEndUserRejectsDuplicateEmailWithoutIssuingToken()
-    {
-        var users = new FakeUserRepository(CreateUser());
-        var tokens = new FakeTokenService();
-        var service = new AuthService(
-            users,
-            new FakePasswordHashService(),
-            tokens);
-
-        var result = await service.RegisterEndUserAsync(
-            new RegisterEndUserCommand("Another Customer", "ADMIN@example.in", "a-long-password"),
-            CancellationToken.None);
-
-        Assert.Null(result);
-        Assert.Equal(0, tokens.IssuedCount);
-        Assert.Single(users.Accounts);
-    }
-
     private static AppUser CreateUser(bool isActive = true, bool zoneIsActive = true)
     {
         var zoneId = Guid.NewGuid();
@@ -149,6 +107,9 @@ public sealed class AuthServiceTests
         public Task<AppUser?> FindByEmailAsync(string normalizedEmail, CancellationToken cancellationToken) =>
             Task.FromResult(Accounts.SingleOrDefault(user => user.Email == normalizedEmail));
 
+        public Task<AppUser?> FindByIdAsync(Guid id, CancellationToken cancellationToken) =>
+            Task.FromResult(Accounts.SingleOrDefault(user => user.Id == id));
+
         public Task<bool> AnyUsersAsync(CancellationToken cancellationToken) =>
             Task.FromResult(Accounts.Count != 0);
 
@@ -167,5 +128,8 @@ public sealed class AuthServiceTests
         }
 
         public Task SaveChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task AddAuditLogAsync(AuditLog auditLog, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
     }
 }

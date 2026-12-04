@@ -1,0 +1,36 @@
+@page "/zone/imports"
+@model MDMS.Web.Pages.Zone.ImportsModel
+@{
+    ViewData["Title"] = "Customer CSV import";
+    ViewData["Section"] = "Customer import";
+}
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ZONE OPERATIONS", "Customer CSV import", "Preview and validate customer rows before adding accounts in your assigned zone."))</div>
+@if (Model.PageError is not null) { <div class="alert alert-warning" role="alert">@Model.PageError</div> }
+@if (Model.Preview?.Committed == true) { <div class="alert alert-success" role="status">Imported @Model.Preview.ValidRows customer account(s). Account setup emails have been queued.</div> }
+<section class="panel settings-panel">
+    <div class="panel-heading"><div><h2>Upload customer CSV</h2><p>Required columns: <code>FullName,Email</code>. Up to 1,000 rows and 2 MB.</p></div></div>
+    <form method="post" enctype="multipart/form-data" asp-page-handler="Preview" class="d-flex gap-2 align-items-end">
+        <div><label for="csv-file">CSV file</label><input class="form-control" id="csv-file" type="file" asp-for="Upload" accept=".csv,text/csv" required /></div>
+        <button class="button button-primary" type="submit">Preview and validate</button>
+    </form>
+</section>
+@if (Model.Preview is not null)
+{
+    <section class="panel recent-panel">
+        <div class="panel-heading"><div><h2>Import preview</h2><p>@Model.Preview.ValidRows valid · @Model.Preview.InvalidRows with errors · @Model.Preview.TotalRows total</p></div></div>
+        <div class="table-responsive"><table class="data-table"><thead><tr><th>ROW</th><th>FULL NAME</th><th>EMAIL</th><th>VALIDATION</th></tr></thead><tbody>
+        @foreach (var row in Model.Preview.Rows)
+        {
+            <tr><td>@row.RowNumber</td><td>@row.FullName</td><td>@row.Email</td><td>@(row.Errors.Count == 0 ? "Ready" : string.Join(" ", row.Errors))</td></tr>
+        }
+        </tbody></table></div>
+        @if (!Model.Preview.Committed && Model.Preview.InvalidRows == 0 && Model.Preview.PreviewId is not null)
+        {
+            <form method="post" enctype="multipart/form-data" asp-page-handler="Commit" class="d-flex gap-2 align-items-end mt-3">
+                <input type="hidden" asp-for="PreviewId" />
+                <div><label for="commit-file">Select the same CSV again to confirm</label><input class="form-control" id="commit-file" type="file" asp-for="Upload" accept=".csv,text/csv" required /></div>
+                <button class="button button-primary" type="submit">Confirm and import</button>
+            </form>
+        }
+    </section>
+}

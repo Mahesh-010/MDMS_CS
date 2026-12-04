@@ -5,18 +5,16 @@
     ViewData["Section"] = "Notifications";
 }
 <div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("STAY IN THE LOOP", "Notifications", "Important updates about your account and energy use."))<a class="text-link" asp-page="/Profile/Index">Manage preferences <span aria-hidden="true">→</span></a></div>
-<div class="demo-banner"><span aria-hidden="true">ⓘ</span> Preview notifications — alerts will be synchronized from your account when connected.</div>
+@if (Model.PageError is not null) { <div class="alert alert-warning" role="alert">@Model.PageError</div> }
+@if (Model.SuccessNotice is not null) { <div class="alert alert-success" role="status">@Model.SuccessNotice</div> }
 <section class="panel notification-panel">
-    <div class="panel-heading"><div><h2>Your updates</h2><p>@Model.Notifications.Count notification(s)</p></div><form method="get"><label class="visually-hidden" for="notification-filter">Filter notifications</label><select class="select-control" id="notification-filter" name="filter" onchange="this.form.submit()"><option value="All" selected="@(Model.Filter == "All")">All notifications</option><option value="Unread" selected="@(Model.Filter == "Unread")">Unread</option><option value="Read" selected="@(Model.Filter == "Read")">Read</option></select></form></div>
-    @if (Model.Notifications.Count == 0)
-    {
-        @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("You're all caught up", "There are no notifications in this filter."))
-    }
+    <div class="panel-heading"><div><h2>Your updates</h2><p>@Model.Notifications.Count shown · @Model.UnreadCount unread</p></div><div class="d-flex gap-2"><form method="post" asp-page-handler="MarkAllRead"><input type="hidden" name="filter" value="@Model.Filter" /><button class="button button-outline" type="submit" disabled="@(Model.UnreadCount == 0)">Mark all as read</button></form><form method="get"><label class="visually-hidden" for="notification-filter">Filter notifications</label><select class="select-control" id="notification-filter" name="filter" onchange="this.form.submit()"><option value="All" selected="@(Model.Filter == "All")">All notifications</option><option value="Unread" selected="@(Model.Filter == "Unread")">Unread</option><option value="Read" selected="@(Model.Filter == "Read")">Read</option></select></form></div></div>
+    @if (Model.Notifications.Count == 0) { @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("You're all caught up", "There are no notifications in this filter.")) }
     else
     {
         <div class="notification-list">@foreach (var notification in Model.Notifications)
         {
-            <article class="notification-item @(notification.IsRead ? "" : "unread")"><span class="notification-symbol @notification.Category.ToLowerInvariant()">@((notification.Category == "Billing") ? "₹" : (notification.Category == "Usage") ? "⌁" : "⌖")</span><div class="notification-copy"><div class="notification-title"><strong>@notification.Title</strong>@if (!notification.IsRead) { <span class="unread-dot"></span> }</div><p>@notification.Message</p><small>@notification.CreatedAt.ToString("dd MMM yyyy · h:mm tt")</small></div><span class="notification-category">@notification.Category</span></article>
+            <article class="notification-item @(notification.IsRead ? "" : "unread")"><span class="notification-symbol">@(notification.Type == "Billing" ? "₹" : notification.Type == "Usage" ? "⌁" : "▣")</span><div class="notification-copy"><div class="notification-title"><strong>@notification.Title</strong>@if (!notification.IsRead) { <span class="unread-dot"></span> }</div><p>@notification.Message</p><small>@notification.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy · h:mm tt")</small></div><span class="notification-category">@notification.Type</span>@if (!notification.IsRead) { <form method="post" asp-page-handler="MarkRead"><input type="hidden" name="id" value="@notification.Id" /><input type="hidden" name="filter" value="@Model.Filter" /><button class="button button-outline" type="submit">Mark as read</button></form> }</article>
         }</div>
     }
 </section>

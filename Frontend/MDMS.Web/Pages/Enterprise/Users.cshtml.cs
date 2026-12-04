@@ -36,7 +36,7 @@ public sealed class UsersModel(
         ModelState.Clear();
         TryValidateModel(Input, nameof(Input));
 
-        if (Input.Role == "ZoneAdmin" && Input.ZoneId is null)
+        if (Input.ZoneId is null)
         {
             ModelState.AddModelError("Input.ZoneId", "Choose an active zone for a Zone Admin.");
         }
@@ -52,8 +52,6 @@ public sealed class UsersModel(
         {
             Input.FullName,
             Input.Email,
-            Input.Password,
-            Input.Role,
             Input.ZoneId
         }, cancellationToken);
 
@@ -215,12 +213,6 @@ public sealed class UsersModel(
 
         [Required, EmailAddress, StringLength(320)]
         public string Email { get; set; } = "";
-
-        [Required, StringLength(128, MinimumLength = 12)]
-        public string Password { get; set; } = "";
-
-        [Required, RegularExpression("^(EndUser|ZoneAdmin)$")]
-        public string Role { get; set; } = "EndUser";
 
         public Guid? ZoneId { get; set; }
     }

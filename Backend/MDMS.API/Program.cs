@@ -1,16 +1,19 @@
 using System.Security.Claims;
 using System.Text;
+using System.Threading.RateLimiting;
 using MDMS.API;
+using MDMS.API.Services;
 using MDMS.Application.Authentication;
 using MDMS.Domain.Entities;
 using MDMS.Infrastructure;
 using MDMS.Infrastructure.Data;
-using MDMS.API.Services;
-using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using QuestPDF.Infrastructure;
+
+QuestPDF.Settings.License = LicenseType.Community;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -25,7 +28,22 @@ if (!Uri.TryCreate(resetPageUrl, UriKind.Absolute, out var resetPageUri)
         "PasswordReset:ResetPageUrl must be an absolute HTTP URL for development and HTTPS URL otherwise.");
 }
 
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>();
+if (allowedOrigins is null || allowedOrigins.Length == 0)
+{
+    allowedOrigins = ["http://localhost:5081", "https://localhost:7150"];
+}
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("Frontend", policy =>
+        policy.WithOrigins(allowedOrigins)
+            .AllowAnyHeader()
+            .AllowAnyMethod());
+});
+
 builder.Services.AddControllers();
+builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 builder.Services.AddRateLimiter(options =>
 {
@@ -41,6 +59,7 @@ builder.Services.AddRateLimiter(options =>
                 AutoReplenishment = true
             }));
 });
+
 builder.Services.AddMdmsInfrastructure(builder.Configuration);
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IPasswordHashService, IdentityPasswordHashService>();
@@ -83,20 +102,60 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             NameClaimType = ClaimTypes.Name,
             RoleClaimType = ClaimTypes.Role
         };
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var userIdRaw = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                var tokenVersionRaw = context.Principal?.FindFirstValue("token_version");
+                if (!Guid.TryParse(userIdRaw, out var userId)
+                    || !int.TryParse(tokenVersionRaw, out var tokenVersion))
+                {
+                    context.Fail("Invalid token claims.");
+                    return;
+                }
+
+                var db = context.HttpContext.RequestServices.GetRequiredService<MdmsDbContext>();
+                var account = await db.Users
+                    .AsNoTracking()
+                    .Where(u => u.Id == userId)
+                    .Select(u => new
+                    {
+                        u.IsActive,
+                        u.IsSetupPending,
+                        u.TokenVersion,
+                        u.Role,
+                        ZoneIsActive = u.Zone != null && u.Zone.IsActive
+                    })
+                    .SingleOrDefaultAsync(context.HttpContext.RequestAborted);
+
+                if (account is null
+                    || !account.IsActive
+                    || account.IsSetupPending
+                    || account.TokenVersion != tokenVersion
+                    || (account.Role == UserRole.ZoneAdmin && !account.ZoneIsActive))
+                {
+                    context.Fail("Account is inactive or token has been revoked.");
+                }
+            }
+        };
     });
 builder.Services.AddAuthorization();
 
-builder.Services.AddInfrastructure(builder.Configuration);
-
 var app = builder.Build();
 
+app.UseExceptionHandler();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
+else
+{
+    app.UseHttpsRedirection();
+}
 
-app.UseHttpsRedirection();
 app.UseRouting();
+app.UseCors("Frontend");
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();

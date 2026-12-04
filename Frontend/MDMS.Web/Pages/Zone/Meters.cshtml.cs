@@ -127,6 +127,29 @@ public sealed class MetersModel(
         return RedirectToPage(new { notice = "created" });
     }
 
+    public async Task<IActionResult> OnGetExportCsvAsync(string? search, string? status, CancellationToken cancellationToken)
+    {
+        using var client = CreateApiClient();
+        var route = "api/meters/export.csv";
+        var filters = new List<string>();
+        if (!string.IsNullOrWhiteSpace(search)) filters.Add("search=" + Uri.EscapeDataString(search.Trim()));
+        if (status is "Active" or "Pending" or "Deactivated") filters.Add("status=" + status);
+        if (filters.Count > 0) route += "?" + string.Join("&", filters);
+        using var response = await client.GetAsync(route, cancellationToken);
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            return RedirectToPage("/Auth/Login");
+        }
+        if (!response.IsSuccessStatusCode)
+        {
+            PageError = "The meter export could not be generated.";
+            await LoadPageAsync(search, status, 1, false, null, cancellationToken);
+            return Page();
+        }
+        return File(await response.Content.ReadAsByteArrayAsync(cancellationToken), "text/csv; charset=utf-8", "meters.csv");
+    }
+
     public async Task<IActionResult> OnPostUpdateAsync(Guid id, CancellationToken cancellationToken)
     {
         ModelState.Clear();
@@ -206,7 +229,10 @@ public sealed class MetersModel(
         try
         {
             using var client = CreateApiClient();
-            var metersTask = client.GetFromJsonAsync<List<MeterEntry>>("api/meters", cancellationToken);
+            var escapedSearch = Uri.EscapeDataString(Search);
+            var meterRoute = $"api/meters?page={Math.Max(1, currentPage)}&pageSize={PageSizeValue}&sortBy=serialNumber&sortDirection=asc&search={escapedSearch}";
+            if (Status != "All") meterRoute += $"&status={Uri.EscapeDataString(Status)}";
+            var metersTask = GetMeterPageAsync(client, meterRoute, cancellationToken);
             var customersRoute = User.IsInRole("EnterpriseAdmin") && ZoneId is Guid requestedZoneId
                 ? $"api/zone-customers?zoneId={requestedZoneId}"
                 : "api/zone-customers";
@@ -216,7 +242,8 @@ public sealed class MetersModel(
                 : Task.FromResult<List<ZoneEntry>?>([]);
             await Task.WhenAll(metersTask, customersTask, zonesTask);
 
-            var meters = await metersTask ?? throw new JsonException("The meter response was empty.");
+            var meterPage = await metersTask;
+            var meters = meterPage.Items;
             Customers = (await customersTask ?? throw new JsonException("The customer response was empty."))
                 .Where(customer => customer.IsActive)
                 .OrderBy(customer => customer.FullName)
@@ -234,19 +261,10 @@ public sealed class MetersModel(
                 _ => "all service zones"
             };
 
-            var matches = meters
-                .Where(meter => Status == "All" || meter.Status == Status)
-                .Where(meter => Search.Length == 0
-                    || meter.SerialNumber.Contains(Search, StringComparison.OrdinalIgnoreCase)
-                    || meter.OwnerName.Contains(Search, StringComparison.OrdinalIgnoreCase)
-                    || meter.Address.Contains(Search, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(meter => meter.SerialNumber, StringComparer.Ordinal)
-                .ToArray();
-
-            TotalCount = matches.Length;
+            TotalCount = meterPage.TotalCount;
             TotalPages = Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSizeValue));
             CurrentPage = Math.Clamp(currentPage, 1, TotalPages);
-            Meters = matches.Skip((CurrentPage - 1) * PageSizeValue).Take(PageSizeValue).ToArray();
+            Meters = meters;
 
             if (editId is Guid meterId)
             {
@@ -268,6 +286,17 @@ public sealed class MetersModel(
             logger.LogError(exception, "The MDMS API returned invalid Zone Meter Management data.");
             PageError = "Meter management data is temporarily unavailable.";
         }
+    }
+
+    private static async Task<MeterPage> GetMeterPageAsync(HttpClient client, string route, CancellationToken ct)
+    {
+        using var response = await client.GetAsync(route, ct);
+        response.EnsureSuccessStatusCode();
+        var items = await response.Content.ReadFromJsonAsync<List<MeterEntry>>(ct)
+            ?? throw new JsonException("The meter response was empty.");
+        var total = response.Headers.TryGetValues("X-Total-Count", out var values)
+            && int.TryParse(values.FirstOrDefault(), out var count) ? count : items.Count;
+        return new MeterPage(items, total);
     }
 
     private async Task<IActionResult?> HandleMutationFailureAsync(
@@ -324,6 +353,8 @@ public sealed class MetersModel(
         DateOnly InstalledOn,
         DateTimeOffset? LastReadAtUtc,
         decimal? LatestConsumptionKwh);
+
+    private sealed record MeterPage(IReadOnlyList<MeterEntry> Items, int TotalCount);
 
     public sealed record CustomerEntry(
         Guid Id,

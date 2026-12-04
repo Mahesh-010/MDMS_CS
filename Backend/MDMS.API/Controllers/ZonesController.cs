@@ -26,7 +26,9 @@ public sealed class ZonesController(MdmsDbContext dbContext) : ControllerBase
                 zone.City,
                 zone.State,
                 zone.IsActive,
-                zone.Meters.Count))
+                zone.Meters.Count,
+                zone.Latitude,
+                zone.Longitude))
             .ToListAsync(cancellationToken);
 
         return Ok(zones);
@@ -45,10 +47,28 @@ public sealed class ZonesController(MdmsDbContext dbContext) : ControllerBase
                 item.City,
                 item.State,
                 item.IsActive,
-                item.Meters.Count))
+                item.Meters.Count,
+                item.Latitude,
+                item.Longitude))
             .SingleOrDefaultAsync(cancellationToken);
 
         return zone is null ? NotFound() : Ok(zone);
+    }
+
+    [HttpGet("map")]
+    public async Task<ActionResult<IReadOnlyList<ZoneMapMarker>>> GetMapMarkers(CancellationToken cancellationToken)
+    {
+        var monthStart = new DateOnly(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1);
+        var fromUtc = new DateTimeOffset(monthStart.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var markers = await dbContext.Zones.AsNoTracking().Where(zone => zone.IsActive && zone.Latitude != null && zone.Longitude != null)
+            .OrderBy(zone => zone.Name)
+            .Select(zone => new ZoneMapMarker(
+                zone.Id, zone.Name, zone.City, zone.Latitude!.Value, zone.Longitude!.Value,
+                zone.Users.Count(user => user.Role == UserRole.EndUser && user.IsActive),
+                zone.Meters.SelectMany(meter => meter.Readings).Where(reading => reading.ReadAtUtc >= fromUtc).Sum(reading => (decimal?)reading.ConsumptionKwh) ?? 0m,
+                dbContext.Alerts.Count(alert => alert.ZoneId == zone.Id && alert.Severity == "Critical" && alert.Status != "Resolved")))
+            .ToListAsync(cancellationToken);
+        return Ok(markers);
     }
 
     [HttpPost]
@@ -57,6 +77,10 @@ public sealed class ZonesController(MdmsDbContext dbContext) : ControllerBase
         SaveZoneRequest request,
         CancellationToken cancellationToken)
     {
+        if (!ValidCoordinates(request.Latitude, request.Longitude))
+        {
+            return BadRequest(new { message = "Provide both latitude and longitude within valid ranges." });
+        }
         var code = request.Code.Trim().ToUpperInvariant();
         if (await dbContext.Zones.AnyAsync(zone => zone.Code == code, cancellationToken))
         {
@@ -69,6 +93,8 @@ public sealed class ZonesController(MdmsDbContext dbContext) : ControllerBase
             Name = request.Name.Trim(),
             City = request.City.Trim(),
             State = request.State.Trim(),
+            Latitude = request.Latitude,
+            Longitude = request.Longitude,
             IsActive = request.IsActive
         };
         dbContext.Zones.Add(zone);
@@ -84,6 +110,10 @@ public sealed class ZonesController(MdmsDbContext dbContext) : ControllerBase
         SaveZoneRequest request,
         CancellationToken cancellationToken)
     {
+        if (!ValidCoordinates(request.Latitude, request.Longitude))
+        {
+            return BadRequest(new { message = "Provide both latitude and longitude within valid ranges." });
+        }
         var zone = await dbContext.Zones.SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
         if (zone is null)
         {
@@ -100,6 +130,8 @@ public sealed class ZonesController(MdmsDbContext dbContext) : ControllerBase
         zone.Name = request.Name.Trim();
         zone.City = request.City.Trim();
         zone.State = request.State.Trim();
+        zone.Latitude = request.Latitude;
+        zone.Longitude = request.Longitude;
         zone.IsActive = request.IsActive;
         AddAuditLog("Update", zone.Id);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -138,7 +170,11 @@ public sealed class ZonesController(MdmsDbContext dbContext) : ControllerBase
     }
 
     private static ZoneResponse ToResponse(Zone zone, int meterCount) =>
-        new(zone.Id, zone.Code, zone.Name, zone.City, zone.State, zone.IsActive, meterCount);
+        new(zone.Id, zone.Code, zone.Name, zone.City, zone.State, zone.IsActive, meterCount, zone.Latitude, zone.Longitude);
+
+    private static bool ValidCoordinates(double? latitude, double? longitude) =>
+        (latitude is null && longitude is null)
+        || (latitude is >= -90 and <= 90 && longitude is >= -180 and <= 180);
 }
 
 public sealed class SaveZoneRequest
@@ -155,6 +191,9 @@ public sealed class SaveZoneRequest
     [Required, StringLength(120, MinimumLength = 2)]
     public string State { get; init; } = "";
 
+    [Range(-90, 90)] public double? Latitude { get; init; }
+    [Range(-180, 180)] public double? Longitude { get; init; }
+
     public bool IsActive { get; init; } = true;
 }
 
@@ -165,4 +204,8 @@ public sealed record ZoneResponse(
     string City,
     string State,
     bool IsActive,
-    int MeterCount);
+    int MeterCount,
+    double? Latitude,
+    double? Longitude);
+
+public sealed record ZoneMapMarker(Guid Id, string Name, string City, double Latitude, double Longitude, int CustomerCount, decimal MonthlyConsumptionKwh, int CriticalAlertCount);

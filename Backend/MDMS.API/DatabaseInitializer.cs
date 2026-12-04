@@ -70,5 +70,43 @@ public static class DatabaseInitializer
         {
             await SampleDataSeeder.SeedAsync(dbContext, configuration, cancellationToken);
         }
+
+        await EnsureBillNotificationsAsync(dbContext, cancellationToken);
+    }
+
+    private static async Task EnsureBillNotificationsAsync(MdmsDbContext dbContext, CancellationToken cancellationToken)
+    {
+        var pendingBills = await dbContext.Bills.AsNoTracking()
+            .Where(bill => bill.Status != "Paid")
+            .Select(bill => new
+            {
+                bill.Id,
+                UserId = bill.Meter.OwnerId,
+                bill.PeriodStart,
+                bill.PeriodEnd,
+                bill.DueDate,
+                bill.AmountInr
+            })
+            .ToListAsync(cancellationToken);
+        if (pendingBills.Count == 0) return;
+        var billIds = pendingBills.Select(bill => bill.Id.ToString()).ToArray();
+        var alreadyNotified = await dbContext.Notifications.AsNoTracking()
+            .Where(notification => notification.RelatedEntityType == nameof(Bill)
+                && billIds.Contains(notification.RelatedEntityId!))
+            .Select(notification => notification.RelatedEntityId!)
+            .ToHashSetAsync(cancellationToken);
+        foreach (var bill in pendingBills.Where(bill => !alreadyNotified.Contains(bill.Id.ToString())))
+        {
+            dbContext.Notifications.Add(new Notification
+            {
+                UserId = bill.UserId,
+                Type = "Billing",
+                Title = bill.DueDate < DateOnly.FromDateTime(DateTime.UtcNow) ? "Bill payment overdue" : "Bill payment due",
+                Message = $"Your bill for {bill.PeriodStart:dd MMM yyyy} to {bill.PeriodEnd:dd MMM yyyy} is ₹{bill.AmountInr:N2} and is due on {bill.DueDate:dd MMM yyyy}.",
+                RelatedEntityType = nameof(Bill),
+                RelatedEntityId = bill.Id.ToString()
+            });
+        }
+        await dbContext.SaveChangesAsync(cancellationToken);
     }
 }

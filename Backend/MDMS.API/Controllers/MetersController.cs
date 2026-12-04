@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Security.Claims;
+using System.Text;
 using MDMS.Domain.Entities;
 using MDMS.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
@@ -13,12 +15,84 @@ namespace MDMS.API.Controllers;
 [Authorize(Roles = "ZoneAdmin,EnterpriseAdmin")]
 public sealed class MetersController(MdmsDbContext dbContext) : ControllerBase
 {
+    [HttpGet("export.csv")]
+    public async Task<IActionResult> ExportCsv([FromQuery] string? search, [FromQuery] string? status, CancellationToken ct)
+    {
+        var query = ApplyZoneScope(dbContext.Meters.AsNoTracking());
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var value = search.Trim();
+            query = query.Where(meter => meter.SerialNumber.Contains(value) || meter.Owner.FullName.Contains(value) || meter.Address.Contains(value));
+        }
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            if (!IsValidStatus(status)) return BadRequest(new { message = "Choose Active, Pending, or Deactivated for meter status." });
+            query = query.Where(meter => meter.Status == status);
+        }
+        var records = await query.OrderBy(meter => meter.SerialNumber)
+            .Select(meter => new { meter.SerialNumber, Owner = meter.Owner.FullName, Zone = meter.Zone.Name, meter.Address, meter.Status, meter.InstalledOn })
+            .ToListAsync(ct);
+        var csv = new StringBuilder("Meter ID,Customer,Zone,Address,Status,Installed On\r\n");
+        foreach (var row in records)
+        {
+            csv.AppendJoin(',', Csv(row.SerialNumber), Csv(row.Owner), Csv(row.Zone), Csv(row.Address), Csv(row.Status), Csv(row.InstalledOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))).Append("\r\n");
+        }
+        return File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv.ToString())).ToArray(), "text/csv; charset=utf-8", "meters.csv");
+    }
+
+    [HttpPost("bulk-deactivate")]
+    [ProducesResponseType<BulkMeterDeactivationResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<BulkMeterDeactivationResponse>> BulkDeactivate(
+        BulkMeterDeactivationRequest request, CancellationToken ct)
+    {
+        var ids = request.MeterIds.Distinct().ToArray();
+        if (ids.Length == 0 || ids.Length > 100)
+            return BadRequest(new { message = "Select between 1 and 100 meters." });
+        var scoped = ApplyZoneScope(dbContext.Meters).Where(meter => ids.Contains(meter.Id));
+        var meters = await scoped.ToListAsync(ct);
+        if (meters.Count != ids.Length) return Forbid();
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
+        var changed = 0;
+        foreach (var meter in meters.Where(meter => meter.Status != "Deactivated"))
+        {
+            meter.Status = "Deactivated";
+            AddAuditLog("BulkDeactivate", meter.Id);
+            changed++;
+        }
+        await dbContext.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return Ok(new BulkMeterDeactivationResponse(ids.Length, changed, ids.Length - changed));
+    }
+
+    private static string Csv(string value)
+    {
+        var safe = value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r' ? "'" + value : value;
+        return "\"" + safe.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+    }
+
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<MeterResponse>>> GetMeters(
         [FromQuery] string? search,
         [FromQuery] string? status,
-        CancellationToken cancellationToken)
+        [FromQuery] int? page = null,
+        [FromQuery] int? pageSize = null,
+        [FromQuery] string sortBy = "serialNumber",
+        [FromQuery] string sortDirection = "asc",
+        CancellationToken cancellationToken = default)
     {
+        var paginated = page.HasValue || pageSize.HasValue;
+        var pageNumber = page ?? 1;
+        var requestedPageSize = pageSize ?? 50;
+        if (pageNumber < 1 || requestedPageSize is < 1 or > 100)
+        {
+            return BadRequest(new { message = "Page must be positive and pageSize must be between 1 and 100." });
+        }
+
+        if (sortBy is not ("serialNumber" or "owner" or "zone" or "status" or "address" or "installedOn")
+            || sortDirection is not ("asc" or "desc"))
+        {
+            return BadRequest(new { message = "Choose an allowed sort field and asc or desc direction." });
+        }
         var query = ApplyZoneScope(dbContext.Meters.AsNoTracking());
         if (!string.IsNullOrWhiteSpace(status)
             && status is not ("Active" or "Pending" or "Deactivated"))
@@ -40,8 +114,25 @@ public sealed class MetersController(MdmsDbContext dbContext) : ControllerBase
             query = query.Where(meter => meter.Status == status);
         }
 
+        var totalCount = await query.CountAsync(cancellationToken);
+        query = (sortBy, sortDirection) switch
+        {
+            ("owner", "desc") => query.OrderByDescending(meter => meter.Owner.FullName),
+            ("owner", _) => query.OrderBy(meter => meter.Owner.FullName),
+            ("zone", "desc") => query.OrderByDescending(meter => meter.Zone.Name),
+            ("zone", _) => query.OrderBy(meter => meter.Zone.Name),
+            ("status", "desc") => query.OrderByDescending(meter => meter.Status),
+            ("status", _) => query.OrderBy(meter => meter.Status),
+            ("address", "desc") => query.OrderByDescending(meter => meter.Address),
+            ("address", _) => query.OrderBy(meter => meter.Address),
+            ("installedOn", "desc") => query.OrderByDescending(meter => meter.InstalledOn),
+            ("installedOn", _) => query.OrderBy(meter => meter.InstalledOn),
+            (_, "desc") => query.OrderByDescending(meter => meter.SerialNumber),
+            _ => query.OrderBy(meter => meter.SerialNumber)
+        };
+        Response.Headers["X-Total-Count"] = totalCount.ToString(CultureInfo.InvariantCulture);
+        if (paginated) query = query.Skip((pageNumber - 1) * requestedPageSize).Take(requestedPageSize);
         var meters = await query
-            .OrderBy(meter => meter.SerialNumber)
             .Select(meter => new MeterResponse(
                 meter.Id,
                 meter.SerialNumber,
@@ -296,6 +387,12 @@ public sealed class MetersController(MdmsDbContext dbContext) : ControllerBase
     private static bool IsValidStatus(string status) =>
         status is "Active" or "Pending" or "Deactivated";
 }
+
+public sealed record BulkMeterDeactivationRequest
+{
+    [Required, MinLength(1), MaxLength(100)] public IReadOnlyList<Guid> MeterIds { get; init; } = [];
+}
+public sealed record BulkMeterDeactivationResponse(int Requested, int Deactivated, int AlreadyDeactivated);
 
 public sealed class CreateMeterRequest
 {

@@ -3,6 +3,9 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace MDMS.Web.Pages.Zone;
@@ -73,6 +76,36 @@ public sealed class ReportsModel(
         }
 
         Series = await GetApiAsync<List<UsageTrendPoint>>(route, cancellationToken) ?? [];
+    }
+
+    public Task<IActionResult> OnGetConsumptionCsvAsync(string? period, Guid? meterId, CancellationToken ct) =>
+        DownloadConsumptionAsync("csv", period, meterId, ct);
+
+    public Task<IActionResult> OnGetConsumptionPdfAsync(string? period, Guid? meterId, CancellationToken ct) =>
+        DownloadConsumptionAsync("pdf", period, meterId, ct);
+
+    private async Task<IActionResult> DownloadConsumptionAsync(string format, string? period, Guid? meterId, CancellationToken ct)
+    {
+        var days = period switch { "week" => 7, "quarter" => 90, _ => 30 };
+        var to = DateOnly.FromDateTime(DateTime.UtcNow);
+        var from = to.AddDays(1 - days);
+        using var client = CreateApiClient();
+        var route = $"api/reports/consumption.{format}?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}";
+        if (meterId is Guid selectedMeter) route += $"&meterId={selectedMeter:D}";
+        using var response = await client.GetAsync(route, ct);
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            return RedirectToPage("/Auth/Login");
+        }
+        if (!response.IsSuccessStatusCode)
+        {
+            PageError = "The consumption report could not be generated for the selected period.";
+            await OnGetAsync(meterId, period, ct);
+            return Page();
+        }
+        var mediaType = response.Content.Headers.ContentType?.MediaType ?? (format == "pdf" ? "application/pdf" : "text/csv");
+        return File(await response.Content.ReadAsByteArrayAsync(ct), mediaType, $"zone-consumption.{format}");
     }
 
     private async Task<T?> GetApiAsync<T>(string route, CancellationToken cancellationToken)

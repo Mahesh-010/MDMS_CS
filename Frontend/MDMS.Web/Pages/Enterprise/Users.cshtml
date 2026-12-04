@@ -4,7 +4,7 @@
     ViewData["Title"] = "User management";
     ViewData["Section"] = "User management";
 }
-<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ORGANISATION", "User management", "Provision End-user and Zone Admin accounts."))</div>
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ORGANISATION", "User management", "Provision Zone Admin accounts and manage users."))</div>
 
 @if (Model.PageError is not null)
 {
@@ -13,7 +13,7 @@
 
 <section class="panel">
     <div class="panel-heading">
-        <div><h2>Create account</h2><p>Passwords must be at least 12 characters.</p></div>
+        <div><h2>Provision Zone Admin</h2><p>The administrator will receive a secure link to set their password.</p></div>
     </div>
     <form method="post" asp-page-handler="Create" class="form-grid">
         <div asp-validation-summary="All" class="validation-summary" role="alert"></div>
@@ -25,19 +25,9 @@
             <input asp-for="Input.Email" class="form-control" type="email" autocomplete="email" />
         </label>
         <span asp-validation-for="Input.Email" class="field-validation"></span>
-        <label asp-for="Input.Password">Temporary password
-            <input asp-for="Input.Password" class="form-control" type="password" autocomplete="new-password" />
-        </label>
-        <span asp-validation-for="Input.Password" class="field-validation"></span>
-        <label asp-for="Input.Role">Account type
-            <select asp-for="Input.Role" class="form-control">
-                <option value="EndUser">End-user</option>
-                <option value="ZoneAdmin">Zone Admin</option>
-            </select>
-        </label>
         <label asp-for="Input.ZoneId">Zone
             <select asp-for="Input.ZoneId" class="form-control">
-                <option value="">No zone assignment</option>
+                <option value="">Choose an active zone</option>
                 @foreach (var zone in Model.Zones)
                 {
                     <option value="@zone.Id">@zone.Name (@zone.City)</option>
@@ -45,7 +35,7 @@
             </select>
         </label>
         <span asp-validation-for="Input.ZoneId" class="field-validation"></span>
-        <button class="button button-primary" type="submit">Create account</button>
+        <button class="button button-primary" type="submit">Provision Zone Admin</button>
     </form>
 </section>
 

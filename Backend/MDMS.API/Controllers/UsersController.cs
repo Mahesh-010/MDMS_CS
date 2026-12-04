@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Cryptography;
 using System.Security.Claims;
+using MDMS.API.Services;
 using MDMS.Application.Authentication;
 using MDMS.Domain.Entities;
 using MDMS.Infrastructure.Data;
@@ -14,7 +16,8 @@ namespace MDMS.API.Controllers;
 [Authorize(Roles = nameof(UserRole.EnterpriseAdmin))]
 public sealed class UsersController(
     MdmsDbContext dbContext,
-    IPasswordHashService passwordHashService) : ControllerBase
+    IPasswordHashService passwordHashService,
+    IPasswordResetService passwordResetService) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<UserResponse>>> GetUsers(CancellationToken cancellationToken)
@@ -58,25 +61,21 @@ public sealed class UsersController(
         CreateUserRequest request,
         CancellationToken cancellationToken)
     {
-        if (!Enum.TryParse<UserRole>(request.Role, true, out var role)
-            || role is not (UserRole.EndUser or UserRole.ZoneAdmin))
-        {
-            return BadRequest(new { message = "Only End-user and Zone Admin accounts can be provisioned here." });
-        }
-
         var email = request.Email.Trim().ToLowerInvariant();
         if (await dbContext.Users.AnyAsync(user => user.Email == email, cancellationToken))
         {
             return Conflict(new { message = "An account with that email already exists." });
         }
 
-        if (role == UserRole.ZoneAdmin && request.ZoneId is null)
+        if (request.ZoneId is null)
         {
             return BadRequest(new { message = "A zone administrator must be assigned to a zone." });
         }
 
-        if (request.ZoneId is Guid zoneId
-            && !await dbContext.Zones.AnyAsync(zone => zone.Id == zoneId && zone.IsActive, cancellationToken))
+        var zoneId = request.ZoneId.Value;
+        if (!await dbContext.Zones.AnyAsync(
+            zone => zone.Id == zoneId && zone.IsActive,
+            cancellationToken))
         {
             return BadRequest(new { message = "The selected zone does not exist or is inactive." });
         }
@@ -85,20 +84,25 @@ public sealed class UsersController(
         {
             FullName = request.FullName.Trim(),
             Email = email,
-            Role = role,
-            ZoneId = request.ZoneId,
-            PasswordHash = ""
+            Role = UserRole.ZoneAdmin,
+            ZoneId = zoneId,
+            IsSetupPending = true
         };
-        user.PasswordHash = passwordHashService.HashPassword(user, request.Password);
+        var temporaryPassword = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
+        user.PasswordHash = passwordHashService.HashPassword(user, temporaryPassword);
         dbContext.Users.Add(user);
         dbContext.AuditLogs.Add(new AuditLog
         {
-            UserId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!),
+            UserId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId) ? actorId : null,
+            ZoneId = zoneId,
             Action = "Create",
             EntityType = nameof(AppUser),
-            EntityId = user.Id.ToString()
+            EntityId = user.Id.ToString(),
+            Outcome = "Success",
+            Details = "Enterprise Admin provisioned a Zone Admin account."
         });
         await dbContext.SaveChangesAsync(cancellationToken);
+        await passwordResetService.SendAccountSetupAsync(user.Id, cancellationToken);
 
         var response = new UserResponse(user.Id, user.FullName, user.Email, user.Role.ToString(), user.IsActive, user.ZoneId);
         return CreatedAtAction(nameof(GetUser), new { id = user.Id }, response);
@@ -188,12 +192,6 @@ public sealed class CreateUserRequest
 
     [Required, EmailAddress, StringLength(320)]
     public string Email { get; init; } = "";
-
-    [Required, StringLength(128, MinimumLength = 12)]
-    public string Password { get; init; } = "";
-
-    [Required]
-    public string Role { get; init; } = "";
 
     public Guid? ZoneId { get; init; }
 }

@@ -4,7 +4,7 @@
     ViewData["Title"] = "Meter management";
     ViewData["Section"] = "Meter management";
 }
-<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ORGANISATION", "Meter management", "Meters, account owners, and latest readings."))</div>
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ORGANISATION", "Meter management", "Meters, account owners, and latest readings."))<a class="button button-outline" asp-page-handler="ExportCsv">Export CSV</a></div>
 @if (Model.PageError is not null)
 {
     <div class="demo-banner" role="alert">@Model.PageError</div>

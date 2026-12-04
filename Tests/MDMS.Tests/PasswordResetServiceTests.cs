@@ -32,18 +32,18 @@ public sealed class PasswordResetServiceTests
         Assert.Equal(DateTimeOffset.UtcNow.AddMinutes(30).Date, resetToken.ExpiresAtUtc.Date);
         Assert.Equal("customer@example.in", emailSender.Recipient);
 
-        Assert.True(await service.ResetAsync(
+        Assert.True((await service.ResetAsync(
             "customer@example.in",
             rawToken,
-            "a-new-password-123",
-            CancellationToken.None));
-        Assert.Equal("hashed:a-new-password-123", user.PasswordHash);
+            "New-pass-12345",
+            CancellationToken.None)).Succeeded);
+        Assert.Equal("hashed:New-pass-12345", user.PasswordHash);
         Assert.NotNull(resetToken.UsedAtUtc);
-        Assert.False(await service.ResetAsync(
+        Assert.False((await service.ResetAsync(
             "customer@example.in",
             rawToken,
-            "another-password-123",
-            CancellationToken.None));
+            "Another-pass-12345",
+            CancellationToken.None)).Succeeded);
     }
 
     [Fact]
@@ -80,11 +80,11 @@ public sealed class PasswordResetServiceTests
         await dbContext.SaveChangesAsync();
         var rawToken = HttpUtility.ParseQueryString(new Uri(emailSender.ResetUrl!).Query)["token"]!;
 
-        Assert.False(await service.ResetAsync(
+        Assert.False((await service.ResetAsync(
             "customer@example.in",
             rawToken,
-            "a-new-password-123",
-            CancellationToken.None));
+            "New-pass-12345",
+            CancellationToken.None)).Succeeded);
         Assert.Equal("", (await dbContext.Users.SingleAsync()).PasswordHash);
     }
 
@@ -107,6 +107,17 @@ public sealed class PasswordResetServiceTests
         {
             Recipient = email;
             ResetUrl = resetUrl;
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask EnqueueAccountSetupAsync(
+            string email,
+            string fullName,
+            string setupUrl,
+            CancellationToken cancellationToken)
+        {
+            Recipient = email;
+            ResetUrl = setupUrl;
             return ValueTask.CompletedTask;
         }
 
