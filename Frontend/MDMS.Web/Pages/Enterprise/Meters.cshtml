@@ -1,0 +1,47 @@
+@page
+@model MDMS.Web.Pages.Enterprise.MetersModel
+@{
+    ViewData["Title"] = "Meter management";
+    ViewData["Section"] = "Meter management";
+}
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ORGANISATION", "Meter management", "Meters, account owners, and latest readings."))</div>
+@if (Model.PageError is not null)
+{
+    <div class="demo-banner" role="alert">@Model.PageError</div>
+}
+<section class="panel bills-panel">
+    <div class="panel-heading"><div><h2>Organization meters</h2><p>@Model.Meters.Count meters</p></div></div>
+    @if (Model.Meters.Count == 0)
+    {
+        @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No meters found", "Meters will appear here after they are registered to an active customer and zone."))
+    }
+    else
+    {
+        <div class="table-responsive"><table class="data-table">
+            <thead><tr><th>SERIAL NUMBER</th><th>OWNER</th><th>ZONE</th><th>ADDRESS</th><th>INSTALLED</th><th>STATUS</th><th>LATEST USE</th></tr></thead>
+            <tbody>
+            @foreach (var meter in Model.Meters)
+            {
+                <tr>
+                    <td><strong>@meter.SerialNumber</strong></td>
+                    <td>@meter.OwnerName</td>
+                    <td>@meter.ZoneName</td>
+                    <td>@meter.Address</td>
+                    <td>@meter.InstalledOn.ToString("dd MMM yyyy")</td>
+                    <td>
+                        <form method="post" asp-page-handler="UpdateStatus" asp-route-id="@meter.Id" class="inline-action-form">
+                            <select class="select-control" name="Status" aria-label="Status for @meter.SerialNumber">
+                                <option value="Active" selected="@(meter.Status == "Active")">Active</option>
+                                <option value="Pending" selected="@(meter.Status == "Pending")">Pending</option>
+                                <option value="Deactivated" selected="@(meter.Status == "Deactivated")">Deactivated</option>
+                            </select>
+                            <button class="button button-secondary" type="submit">Save</button>
+                        </form>
+                    </td>
+                    <td>@(meter.LatestConsumptionKwh is decimal value ? $"{value:N3} kWh" : "No readings")</td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+    }
+</section>

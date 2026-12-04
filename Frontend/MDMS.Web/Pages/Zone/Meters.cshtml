@@ -3,22 +3,36 @@
 @{
     ViewData["Title"] = "Meter management";
     ViewData["Section"] = "Meter management";
+    var firstResult = Model.TotalCount == 0 ? 0 : (Model.CurrentPage - 1) * Model.PageSize + 1;
+    var lastResult = Math.Min(Model.CurrentPage * Model.PageSize, Model.TotalCount);
 }
 <div class="page-heading">
-    @await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ZONE OPERATIONS", "Meter management", $"Meters and latest readings in {ZoneDemoData.ZoneName}."))
+    @await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ZONE OPERATIONS", "Meter management", $"Meters and latest readings in {Model.ZoneName}."))
     <a class="button button-primary" asp-page="/Zone/Meters" asp-route-add="true" asp-fragment="add-meter">＋ Add meter</a>
 </div>
-<div class="demo-banner"><span aria-hidden="true">ⓘ</span> Read-only preview — meter changes are not persisted in Phase 1. This view is limited to @ZoneDemoData.ZoneName.</div>
-@if (Model.PreviewNotice is not null) { <div class="success-banner" role="status">@Model.PreviewNotice</div> }
+@if (Model.PageError is not null)
+{
+    <div class="demo-banner" role="alert">@Model.PageError</div>
+}
+else
+{
+    <div class="demo-banner"><span aria-hidden="true">ⓘ</span> Meter records are loaded from MDMS. Changes are saved to the database.</div>
+}
+@if (Model.SuccessNotice is not null) { <div class="success-banner" role="status">@Model.SuccessNotice</div> }
+@if (Model.PageError is not null && Model.ModelState.ErrorCount > 0) { <div class="field-error" role="alert">@Model.PageError</div> }
 <section class="panel bills-panel">
-    <div class="panel-heading"><div><h2>Zone meters</h2><p>@Model.TotalCount meter records</p></div>
+    <div class="panel-heading"><div><h2>Zone meters</h2><p>@(Model.PageError is null ? $"{Model.TotalCount} meter records" : "Meter records unavailable")</p></div>
         <form method="get" class="filter-form">
             <label class="visually-hidden" for="meter-search">Search meters</label><input id="meter-search" name="search" value="@Model.Search" class="form-control search-control" placeholder="Search meter or owner" />
             <label class="visually-hidden" for="meter-status">Filter by status</label><select class="select-control" id="meter-status" name="status" onchange="this.form.submit()"><option value="All" selected="@(Model.Status == "All")">All statuses</option><option value="Active" selected="@(Model.Status == "Active")">Active</option><option value="Deactivated" selected="@(Model.Status == "Deactivated")">Deactivated</option><option value="Pending" selected="@(Model.Status == "Pending")">Pending</option></select>
             <button class="button button-outline" type="submit">Search</button>
         </form>
     </div>
-    @if (Model.Meters.Count == 0)
+    @if (Model.PageError is not null)
+    {
+        <p role="alert">@Model.PageError</p>
+    }
+    else if (Model.Meters.Count == 0)
     {
         @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No meters found", "Try another search or status filter."))
     }
@@ -27,11 +41,27 @@
         <div class="table-responsive"><table class="data-table"><thead><tr><th>METER ID</th><th>OWNER</th><th>STATUS</th><th>LAST READING</th><th>READ AT</th><th>ACTIONS</th></tr></thead><tbody>
         @foreach (var meter in Model.Meters)
         {
-            <tr><td><strong>@meter.Id</strong></td><td>@meter.Owner</td><td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", meter.Status)</td><td class="amount-cell">@meter.LastReading.ToString("N0") kWh</td><td>@meter.LastReadAt.ToString("dd MMM yyyy, HH:mm")</td><td><details class="action-menu"><summary aria-label="Actions for @meter.Id">•••</summary><div><a asp-page="/Zone/MeterDetails" asp-route-id="@meter.Id">View details</a><span title="Editing is unavailable in this read-only phase">Edit (later phase)</span><span title="Status changes are unavailable in this read-only phase">Change status (later phase)</span></div></details></td></tr>
+            var lastReading = meter.LatestConsumptionKwh is decimal consumption ? $"{consumption:N1} kWh" : "—";
+            var readAt = meter.LastReadAtUtc?.ToOffset(TimeSpan.FromMinutes(330)).ToString("dd MMM yyyy, HH:mm") ?? "No reading";
+            <tr><td><strong>@meter.SerialNumber</strong></td><td>@meter.OwnerName</td><td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", meter.Status)</td><td class="amount-cell">@lastReading</td><td>@readAt</td><td>
+                <details class="action-menu"><summary aria-label="Actions for @meter.SerialNumber">•••</summary><div>
+                    <a asp-page="/Zone/MeterDetails" asp-route-id="@meter.Id">View details</a>
+                    <a asp-page="/Zone/Meters" asp-route-editId="@meter.Id" asp-fragment="edit-meter">Edit details</a>
+                    <form method="post" asp-page-handler="UpdateStatus" asp-route-id="@meter.Id">
+                        <label class="visually-hidden" for="status-@meter.Id">Status for @meter.SerialNumber</label>
+                        <select id="status-@meter.Id" name="status" class="select-control">
+                            <option value="Active" selected="@(meter.Status == "Active")">Active</option>
+                            <option value="Pending" selected="@(meter.Status == "Pending")">Pending</option>
+                            <option value="Deactivated" selected="@(meter.Status == "Deactivated")">Deactivated</option>
+                        </select>
+                        <button class="text-link" type="submit">Save status</button>
+                    </form>
+                </div></details>
+            </td></tr>
         }
         </tbody></table></div>
         <nav class="pagination-bar" aria-label="Meter pages">
-            <span>Showing @(((Model.CurrentPage - 1) * 5) + 1)–@(((Model.CurrentPage - 1) * 5) + Math.Min(5, Model.TotalCount - ((Model.CurrentPage - 1) * 5))) of @Model.TotalCount meters</span>
+            <span>Showing @firstResult–@lastResult of @Model.TotalCount meters</span>
             <div class="pagination-controls">
                 <a class="page-button @(Model.CurrentPage == 1 ? "disabled" : "")" asp-page="/Zone/Meters" asp-route-search="@Model.Search" asp-route-status="@Model.Status" asp-route-currentPage="@(Model.CurrentPage - 1)" aria-label="Previous page">‹</a>
                 <span class="page-number">@Model.CurrentPage</span>
@@ -43,12 +73,50 @@
 @if (Model.ShowAddForm)
 {
     <section class="panel settings-panel add-meter-panel" id="add-meter">
-        <div class="panel-heading"><div><h2>Add meter</h2><p>Enter the new meter details; this preview validates but does not save.</p></div><a class="text-link" asp-page="/Zone/Meters">Close</a></div>
-        <form method="post" asp-page-handler="PreviewAdd" class="form-grid">
-            <div><label asp-for="NewMeterId">Meter ID</label><input asp-for="NewMeterId" class="form-control" placeholder="e.g. MT-2104" /><span asp-validation-for="NewMeterId" class="field-error"></span></div>
-            <div><label asp-for="OwnerId">Customer</label><select asp-for="OwnerId" class="form-control"><option value="">Select a customer</option>@foreach (var customer in ZoneDemoData.Customers) { <option value="@customer.Id">@customer.Name (@customer.Id)</option> }</select><span asp-validation-for="OwnerId" class="field-error"></span></div>
-            <div class="form-span"><label asp-for="Address">Installation address</label><input asp-for="Address" class="form-control" placeholder="Street, locality, Mangaluru" /><span asp-validation-for="Address" class="field-error"></span></div>
-            <div class="form-span"><button class="button button-primary" type="submit">Validate meter details</button></div>
+        <div class="panel-heading"><div><h2>Add meter</h2><p>New meter details will be saved in MDMS.</p></div><a class="text-link" asp-page="/Zone/Meters">Close</a></div>
+        <form method="post" asp-page-handler="Create" class="form-grid">
+            <div><label asp-for="NewMeterId">Meter serial number</label><input asp-for="NewMeterId" class="form-control" placeholder="e.g. MT-2104" /><span asp-validation-for="NewMeterId" class="field-error"></span></div>
+            <div><label asp-for="OwnerId">Customer</label><select asp-for="OwnerId" class="form-control"><option value="">Select a customer</option>@foreach (var customer in Model.Customers) { <option value="@customer.Id" data-zone="@customer.ZoneId">@customer.FullName (@customer.Email)@(customer.ZoneName is null ? "" : $" · {customer.ZoneName}")</option> }</select><span asp-validation-for="OwnerId" class="field-error"></span></div>
+            @if (User.IsInRole("EnterpriseAdmin"))
+            {
+                <div><label asp-for="ZoneId">Zone</label><select asp-for="ZoneId" class="form-control"><option value="">Select a zone</option>@foreach (var zone in Model.Zones) { <option value="@zone.Id">@zone.Name</option> }</select><span asp-validation-for="ZoneId" class="field-error"></span></div>
+            }
+            @if (Model.ShowAddForm && User.IsInRole("EnterpriseAdmin"))
+            {
+                <script>
+                    (() => {
+                        const zoneSelect = document.getElementById("ZoneId");
+                        const ownerSelect = document.getElementById("OwnerId");
+                        const filterOwners = () => {
+                            for (const option of ownerSelect.options) {
+                                if (option.value) {
+                                    option.hidden = option.dataset.zone !== zoneSelect.value;
+                                }
+                            }
+                            if (ownerSelect.selectedOptions.length && ownerSelect.selectedOptions[0].hidden) {
+                                ownerSelect.value = "";
+                            }
+                        };
+                        zoneSelect.addEventListener("change", filterOwners);
+                        filterOwners();
+                    })();
+                </script>
+            }
+            <div><label asp-for="InstalledOn">Installation date</label><input asp-for="InstalledOn" type="date" class="form-control" /><span asp-validation-for="InstalledOn" class="field-error"></span></div>
+            <div><label asp-for="NewStatus">Initial status</label><select asp-for="NewStatus" class="form-control"><option>Active</option><option>Pending</option><option>Deactivated</option></select></div>
+            <div class="form-span"><label asp-for="Address">Installation address</label><input asp-for="Address" class="form-control" placeholder="Street, locality, city" /><span asp-validation-for="Address" class="field-error"></span></div>
+            <div class="form-span"><div asp-validation-summary="All" class="field-error"></div><button class="button button-primary" type="submit">Add meter</button></div>
+        </form>
+    </section>
+}
+@if (Model.EditId is Guid editId)
+{
+    <section class="panel settings-panel add-meter-panel" id="edit-meter">
+        <div class="panel-heading"><div><h2>Edit meter</h2><p>Update address or operational status.</p></div><a class="text-link" asp-page="/Zone/Meters">Close</a></div>
+        <form method="post" asp-page-handler="Update" asp-route-id="@editId" class="form-grid">
+            <div class="form-span"><label asp-for="EditAddress">Installation address</label><input asp-for="EditAddress" class="form-control" /><span asp-validation-for="EditAddress" class="field-error"></span></div>
+            <div><label asp-for="EditStatus">Status</label><select asp-for="EditStatus" class="form-control"><option>Active</option><option>Pending</option><option>Deactivated</option></select><span asp-validation-for="EditStatus" class="field-error"></span></div>
+            <div class="form-span"><div asp-validation-summary="All" class="field-error"></div><button class="button button-primary" type="submit">Save changes</button></div>
         </form>
     </section>
 }

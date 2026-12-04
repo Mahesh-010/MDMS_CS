@@ -65,5 +65,10 @@ public static class DatabaseInitializer
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        if (configuration.GetValue<bool>("SampleData:Enabled"))
+        {
+            await SampleDataSeeder.SeedAsync(dbContext, configuration, cancellationToken);
+        }
     }
 }

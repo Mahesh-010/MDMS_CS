@@ -36,4 +36,30 @@ public sealed class AuthService(
             user.Role.ToString(),
             token.ExpiresAtUtc);
     }
+
+    public async Task<LoginResult?> RegisterEndUserAsync(
+        RegisterEndUserCommand command,
+        CancellationToken cancellationToken)
+    {
+        var user = new AppUser
+        {
+            FullName = command.FullName.Trim(),
+            Email = command.Email.Trim().ToLowerInvariant(),
+            Role = UserRole.EndUser
+        };
+        user.PasswordHash = passwordHashService.HashPassword(user, command.Password);
+
+        if (!await users.TryAddAsync(user, cancellationToken))
+        {
+            return null;
+        }
+
+        var token = tokenService.CreateToken(user);
+        return new LoginResult(
+            token.AccessToken,
+            user.FullName,
+            user.Email,
+            user.Role.ToString(),
+            token.ExpiresAtUtc);
+    }
 }

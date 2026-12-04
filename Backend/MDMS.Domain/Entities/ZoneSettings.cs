@@ -1,21 +1,14 @@
-
 namespace MDMS.Domain.Entities;
 
-public class ZoneSettings
+public sealed class ZoneSettings
 {
-    public int Id { get; set; }
-
-    public int ZoneId { get; set; }
-
-    public decimal HighConsumptionThreshold { get; set; }
-
-    public decimal LowConsumptionThreshold { get; set; }
-
-    public int AbnormalReadingFrequency { get; set; }
-
-    public int InactiveMeterDuration { get; set; }
-
-    public bool EmailNotificationsEnabled { get; set; }
-
-    public bool SmsNotificationsEnabled { get; set; }
+    public Guid ZoneId { get; set; }
+    public Zone Zone { get; set; } = null!;
+    public int HighConsumptionKwh { get; set; } = 450;
+    public int LowConsumptionKwh { get; set; } = 15;
+    public int ReadingFrequencyHours { get; set; } = 6;
+    public int InactiveMeterDays { get; set; } = 30;
+    public bool EmailNotifications { get; set; } = true;
+    public bool SmsNotifications { get; set; }
+    public DateTimeOffset UpdatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 }

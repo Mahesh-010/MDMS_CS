@@ -181,6 +181,37 @@ public sealed class MetersController(MdmsDbContext dbContext) : ControllerBase
         return Ok(await ToResponseAsync(meter.Id, cancellationToken));
     }
 
+    [HttpPatch("{id:guid}/status")]
+    [ProducesResponseType<MeterResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<MeterResponse>> UpdateMeterStatus(
+        Guid id,
+        UpdateMeterStatusRequest request,
+        CancellationToken cancellationToken)
+    {
+        var meter = await ApplyZoneScope(dbContext.Meters)
+            .SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
+        if (meter is null)
+        {
+            return NotFound();
+        }
+
+        if (!IsValidStatus(request.Status))
+        {
+            return BadRequest(new { message = "Choose Active, Pending, or Deactivated for meter status." });
+        }
+
+        if (meter.Status != request.Status)
+        {
+            meter.Status = request.Status;
+            AddAuditLog("UpdateStatus", meter.Id);
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        return Ok(await ToResponseAsync(meter.Id, cancellationToken));
+    }
+
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> DeactivateMeter(Guid id, CancellationToken cancellationToken)
     {
@@ -295,6 +326,15 @@ public sealed class UpdateMeterRequest
     public string Status { get; init; } = "";
 }
 
+/// <summary>Changes only the operational status of a meter.</summary>
+public sealed record UpdateMeterStatusRequest
+{
+    /// <summary>One of Active, Pending, or Deactivated.</summary>
+    [Required, StringLength(32)]
+    public string Status { get; init; } = "";
+}
+
+/// <summary>Represents a meter and its latest recorded reading.</summary>
 public sealed record MeterResponse(
     Guid Id,
     string SerialNumber,

@@ -17,7 +17,7 @@ namespace MDMS.Infrastructure.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -272,6 +272,37 @@ namespace MDMS.Infrastructure.Data.Migrations
                     b.ToTable("Zones");
                 });
 
+            modelBuilder.Entity("MDMS.Domain.Entities.ZoneSettings", b =>
+                {
+                    b.Property<Guid>("ZoneId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("EmailNotifications")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("HighConsumptionKwh")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("InactiveMeterDays")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("LowConsumptionKwh")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ReadingFrequencyHours")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("SmsNotifications")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("ZoneId");
+
+                    b.ToTable("ZoneSettings");
+                });
+
             modelBuilder.Entity("MDMS.Domain.Entities.AppUser", b =>
                 {
                     b.HasOne("MDMS.Domain.Entities.Zone", "Zone")
@@ -341,6 +372,17 @@ namespace MDMS.Infrastructure.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Meter");
+                });
+
+            modelBuilder.Entity("MDMS.Domain.Entities.ZoneSettings", b =>
+                {
+                    b.HasOne("MDMS.Domain.Entities.Zone", "Zone")
+                        .WithOne()
+                        .HasForeignKey("MDMS.Domain.Entities.ZoneSettings", "ZoneId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Zone");
                 });
 
             modelBuilder.Entity("MDMS.Domain.Entities.AppUser", b =>

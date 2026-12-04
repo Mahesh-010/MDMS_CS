@@ -66,6 +66,48 @@ public sealed class AuthServiceTests
         Assert.Null(result);
     }
 
+    [Fact]
+    public async Task RegisterEndUserCreatesHashedAccountAndIssuesToken()
+    {
+        var users = new FakeUserRepository();
+        var passwords = new FakePasswordHashService();
+        var tokens = new FakeTokenService();
+        var service = new AuthService(users, passwords, tokens);
+
+        var result = await service.RegisterEndUserAsync(
+            new RegisterEndUserCommand("  New Customer ", " CUSTOMER@EXAMPLE.IN ", "a-long-password"),
+            CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.Equal("New Customer", result.FullName);
+        Assert.Equal("customer@example.in", result.Email);
+        Assert.Equal(nameof(UserRole.EndUser), result.Role);
+        Assert.Equal(1, tokens.IssuedCount);
+        Assert.Single(users.Accounts);
+        Assert.Equal(UserRole.EndUser, users.Accounts[0].Role);
+        Assert.Null(users.Accounts[0].ZoneId);
+        Assert.Equal("hashed:a-long-password", users.Accounts[0].PasswordHash);
+    }
+
+    [Fact]
+    public async Task RegisterEndUserRejectsDuplicateEmailWithoutIssuingToken()
+    {
+        var users = new FakeUserRepository(CreateUser());
+        var tokens = new FakeTokenService();
+        var service = new AuthService(
+            users,
+            new FakePasswordHashService(),
+            tokens);
+
+        var result = await service.RegisterEndUserAsync(
+            new RegisterEndUserCommand("Another Customer", "ADMIN@example.in", "a-long-password"),
+            CancellationToken.None);
+
+        Assert.Null(result);
+        Assert.Equal(0, tokens.IssuedCount);
+        Assert.Single(users.Accounts);
+    }
+
     private static AppUser CreateUser(bool isActive = true, bool zoneIsActive = true)
     {
         var zoneId = Guid.NewGuid();
@@ -94,23 +136,35 @@ public sealed class AuthServiceTests
 
     private sealed class FakePasswordHashService : IPasswordHashService
     {
-        public string HashPassword(AppUser user, string password) => "hashed-password";
+        public string HashPassword(AppUser user, string password) => $"hashed:{password}";
 
         public bool VerifyPassword(AppUser user, string passwordHash, string password) =>
             passwordHash == "hashed-password" && password == "correct-password";
     }
 
-    private sealed class FakeUserRepository(AppUser user) : IUserRepository
+    private sealed class FakeUserRepository(params AppUser[] initialUsers) : IUserRepository
     {
-        public Task<AppUser?> FindByEmailAsync(string normalizedEmail, CancellationToken cancellationToken) =>
-            Task.FromResult<AppUser?>(user.Email == normalizedEmail ? user : null);
+        public List<AppUser> Accounts { get; } = [.. initialUsers];
 
-        public Task<bool> AnyUsersAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<AppUser?> FindByEmailAsync(string normalizedEmail, CancellationToken cancellationToken) =>
+            Task.FromResult(Accounts.SingleOrDefault(user => user.Email == normalizedEmail));
+
+        public Task<bool> AnyUsersAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(Accounts.Count != 0);
 
         public Task<IReadOnlyList<AppUser>> ListAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<AppUser>>([user]);
+            Task.FromResult<IReadOnlyList<AppUser>>(Accounts);
 
-        public Task AddAsync(AppUser newUser, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<bool> TryAddAsync(AppUser newUser, CancellationToken cancellationToken)
+        {
+            if (Accounts.Any(user => user.Email == newUser.Email))
+            {
+                return Task.FromResult(false);
+            }
+
+            Accounts.Add(newUser);
+            return Task.FromResult(true);
+        }
 
         public Task SaveChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }

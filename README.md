@@ -50,11 +50,11 @@ MDMS is a web-based Meter Data Management System designed to manage smart electr
 
 ## Project Status
 
-Phase 1 – Initial Development. The End-user and Zone Admin areas are available as India-localized previews. The .NET API, JWT authentication, PostgreSQL persistence, and Razor login are implemented. The login exchanges the selected role for an API JWT and stores it in a protected HttpOnly cookie until the token expires. Enterprise Admin has a role-protected account directory and provisioning page. Neon PostgreSQL connectivity and EF migration startup have been verified; meter, billing, alert, and report screens still use preview data.
+Phase 1 – Initial Development. The .NET API, JWT authentication, PostgreSQL persistence, and Razor login are implemented. Existing users sign in with their account type; new End-users can self-register, while administrative accounts remain provisioned by Enterprise Admin. Enterprise Admin pages show account, zone, meter, report, alert, and audit data from the API. The Zone Admin dashboard, meter management, customer directory, alerts, settings, and usage reports are connected to the API and PostgreSQL. End-user billing still uses preview data.
 
 ## Razor Pages frontend
 
-The `Frontend/MDMS.Web` Razor Pages app contains shared navigation and End-user, Zone Admin, and Enterprise Admin areas. The Enterprise Admin user directory is connected to the API. End-user bills and meter data, plus Zone Admin meter/customer/report/alert screens, use preview data. The UI defaults to Indian English (`en-IN`) and INR formatting. Bill payments, meter changes, and settings updates are not persisted through the preview screens.
+The `Frontend/MDMS.Web` Razor Pages app contains shared navigation and End-user, Zone Admin, and Enterprise Admin areas. Zone Admins can add meters, edit meter addresses, change meter statuses, view zone customers and their meters, activate/deactivate customer accounts, resolve alerts, and save per-zone settings. Meter and customer data is scoped to the signed-in Zone Admin's zone. Enterprise Admins can choose a zone when saving zone settings. Email and SMS choices are stored as preferences only; delivery is not configured. End-user bills and meter data still use preview data. The UI defaults to Indian English (`en-IN`) and INR formatting.
 
 Run the web frontend from the repository root with:
 
@@ -62,7 +62,7 @@ Run the web frontend from the repository root with:
 dotnet run --project Frontend\MDMS.Web\MDMS.Web.csproj
 ```
 
-The login page offers End-user, Zone Admin, and Enterprise Admin account types. The API validates the selected account type against the stored role. Set `Api:BaseUrl` (or the `Api__BaseUrl` environment variable) if the API is not listening at `http://localhost:5235/`.
+The login page supports existing End-user, Zone Admin, and Enterprise Admin accounts. New End-users can self-register from the sign-in page; administrative roles must be provisioned by an Enterprise Admin. The API validates the selected login account type against the stored role. Set `Api:BaseUrl` (or the `Api__BaseUrl` environment variable) if the API is not listening at `http://localhost:5235/`.
 ## API and Neon PostgreSQL setup
 
 The API uses PostgreSQL through EF Core/Npgsql and JWT bearer authentication. From the repository root, `neon deploy` pulls the linked Neon branch's `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED` (direct) into `.env.local`, or `.env` if that file already exists. The API reads these variables from the process environment or either local env file, converts the PostgreSQL URIs to Npgsql connection strings, uses the pooled URL for application requests, and uses the direct URL for EF migrations. Both env files are git-ignored.
@@ -78,15 +78,24 @@ dotnet user-secrets set "BootstrapAdmin:Password" "<strong password of at least 
 
 For manual connection-string configuration, store the Npgsql strings in `ConnectionStrings:MDMS` and (optionally) `ConnectionStrings:MDMS_Migrations` using User Secrets. Set `BootstrapAdmin:FullName` optionally. On startup, the API applies EF migrations and creates the configured Enterprise Admin account only if that email is not already present. The password is stored as a password hash. Enterprise Admin can manage zones and provision End-user or Zone Admin accounts; Zone Admin accounts must be assigned to an active zone. There are no built-in credentials or checked-in database secrets.
 
+To populate a development database with fictional records for Mangalore, Udupi, Surathkal, and Mulki, opt in with User Secrets. This creates four Zone Admin accounts, 100 meters per zone, customer accounts, 12 months of readings, bills, and alerts. The configured password is required and stored only as a local secret. Generated customer email addresses use the reserved example.com domain. The import is repeat-safe:
+
+```powershell
+dotnet user-secrets set "SampleData:Enabled" "true" --project $api
+dotnet user-secrets set "SampleData:CustomerPassword" "<unique password of at least 12 characters>" --project $api
+```
+
+The generated customer and Zone Admin accounts use the configured password. Remove `SampleData:Enabled` when you no longer want the API to check the imported records at startup.
+
 Run the API from the repository root:
 
 ```powershell
 dotnet run --project Backend\MDMS.API\MDMS.API.csproj
 ```
 
-`POST /api/auth/login` accepts `email`, `password`, and one of `EndUser`, `ZoneAdmin`, or `EnterpriseAdmin`; the selected role must match the stored account. It returns a signed JWT with its expiry. User and zone management require Enterprise Admin. Meter, alert, and report endpoints require Zone Admin or Enterprise Admin, and Zone Admin requests are scoped to their assigned zone. Bill and meter-reading endpoints enforce the requesting account's role and ownership/zone scope. The API health check is available at `/health`.
+`POST /api/auth/register` creates an End-user account and returns a signed JWT; duplicate emails are rejected. `POST /api/auth/login` accepts `email`, `password`, and one of `EndUser`, `ZoneAdmin`, or `EnterpriseAdmin`; the selected role must match the stored account. `GET /api/auth/me` returns the authenticated account identity. Enterprise-wide user activation, zone, and audit-log management require Enterprise Admin; Zone Admin customer activation is limited to the assigned zone. Meter, alert, customer, and report endpoints require Zone Admin or Enterprise Admin, and Zone Admin requests are scoped to their assigned zone. Monthly usage is scoped to the authenticated user, zone, or organization. Bill and meter-reading endpoints enforce the requesting account's role and ownership/zone scope. The API health check is available at `/health`.
 
-The API includes `GET/POST /api/users`, `GET/POST/PUT/DELETE /api/zones`, `GET/POST /api/meters`, `GET/PUT/DELETE /api/meters/{id}`, `GET /api/meters/{id}/readings`, `GET /api/bills`, `GET /api/alerts`, `PATCH /api/alerts/{id}/status`, and `GET /api/reports/summary`. Deletes deactivate zones/meters rather than removing historical records.
+The API includes `GET/POST /api/users`, `PATCH /api/users/{id}/status`, `PATCH /api/users/{id}/password` (Enterprise Admin only; password resets are audit logged and stored as hashes), `GET /api/zone-customers`, `PATCH /api/zone-customers/{id}/status`, `GET/POST/PUT/DELETE /api/zones`, `GET/POST /api/meters`, `GET/PUT/DELETE /api/meters/{id}`, `PATCH /api/meters/{id}/status`, `GET /api/meters/{id}/readings`, `GET /api/bills`, `GET /api/alerts`, `PATCH /api/alerts/{id}/status`, `GET/PUT /api/zone-settings`, `GET /api/audit-logs`, `GET /api/reports/summary`, `GET /api/reports/usage?months=6|12`, and `GET /api/reports/trend?days=7|30|90` (optional `meterId`; zone-scoped daily/weekly totals for the current and preceding period). Deletes deactivate zones/meters rather than removing historical records.
 
 The repository pins the EF command-line tool. Restore it from the repository root before using EF commands:
 

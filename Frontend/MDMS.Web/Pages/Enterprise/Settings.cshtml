@@ -1,0 +1,25 @@
+@page
+@using System.Security.Claims
+@{
+    ViewData["Title"] = "Settings";
+    ViewData["Section"] = "Settings";
+}
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ORGANISATION", "Settings", "Account and regional settings for this deployment."))</div>
+<section class="panel settings-panel">
+    <div class="panel-heading"><div><h2>Administrator account</h2><p>Signed-in Enterprise Admin identity.</p></div></div>
+    <div class="settings-list">
+        <div><span>Name</span><strong>@User.Identity?.Name</strong></div>
+        <div><span>Email</span><strong>@User.FindFirstValue(ClaimTypes.Email)</strong></div>
+        <div><span>Role</span><strong>Enterprise Admin</strong></div>
+    </div>
+</section>
+<section class="panel settings-panel">
+    <div class="panel-heading"><div><h2>Regional defaults</h2><p>Formatting used by Meterwise for this deployment.</p></div></div>
+    <div class="settings-list">
+        <div><span>Country</span><strong>India</strong></div>
+        <div><span>Language and number format</span><strong>English (India) · en-IN</strong></div>
+        <div><span>Currency</span><strong>Indian Rupee · INR (₹)</strong></div>
+        <div><span>Database</span><strong>Neon PostgreSQL</strong></div>
+    </div>
+    <div class="demo-banner">Regional defaults are deployment settings and are read-only here. Secret credentials are managed outside the web interface.</div>
+</section>

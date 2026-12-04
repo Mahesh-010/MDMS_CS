@@ -3,30 +3,91 @@
 @{
     ViewData["Title"] = "Reports & analytics";
     ViewData["Section"] = "Reports & analytics";
-    var meter = Model.Meter;
     var series = Model.Series;
-    var points = string.Join(" ", series.Select((item, index) => $"{24 + index * 74},{130 - item.Current / 2}"));
 }
 <div class="page-heading">
-    @await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ZONE OPERATIONS", "Reports & analytics", $"Energy usage trends for {ZoneDemoData.ZoneName}."))
+    @await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ZONE OPERATIONS", "Reports & analytics", $"Energy usage trends for {Model.ZoneName}."))
     <button class="button button-primary" type="button" onclick="window.print()">Generate report</button>
 </div>
-<div class="demo-banner"><span aria-hidden="true">ⓘ</span> Summary of preview readings. Export becomes available when report services are connected.</div>
+@if (Model.PageError is not null)
+{
+    <div class="demo-banner" role="alert">@Model.PageError</div>
+}
+else
+{
+    <div class="demo-banner"><span aria-hidden="true">ⓘ</span> Usage totals are aggregated from recorded meter readings in the MDMS database.</div>
+}
 <section class="panel consumption-panel">
-    <div class="panel-heading"><div><h2>Energy usage trend</h2><p>@(meter is null ? "Zone-wide daily usage, current vs previous period" : $"Readings for {meter.Id} · {meter.Owner}")</p></div>
-        <form method="get" class="filter-form"><label class="visually-hidden" for="meter-filter">Filter by meter</label><select class="select-control" name="meterId" id="meter-filter" onchange="this.form.submit()"><option value="">All zone meters</option>@foreach (var item in ZoneDemoData.Meters) { <option value="@item.Id" selected="@(Model.MeterId == item.Id)">@item.Id · @item.Owner</option> }</select><label class="visually-hidden" for="period-filter">Date range</label><select class="select-control" id="period-filter" name="period" onchange="this.form.submit()"><option value="week" selected="@(Model.Period == "week")">Last 7 days</option><option value="month" selected="@(Model.Period == "month")">Last 30 days</option><option value="quarter" selected="@(Model.Period == "quarter")">Last 90 days</option></select></form>
+    <div class="panel-heading">
+        <div>
+            <h2>Energy usage trend</h2>
+            <p>@(Model.SelectedMeter is null ? "Zone-wide usage, current vs previous period" : $"Readings for {Model.SelectedMeter.SerialNumber} · {Model.SelectedMeter.OwnerName}")</p>
+        </div>
+        <form method="get" class="filter-form">
+            <label class="visually-hidden" for="meter-filter">Filter by meter</label>
+            <select class="select-control" name="meterId" id="meter-filter" onchange="this.form.submit()">
+                <option value="">All zone meters</option>
+                @foreach (var item in Model.Meters)
+                {
+                    <option value="@item.Id" selected="@(Model.MeterId == item.Id)">@item.SerialNumber · @item.OwnerName</option>
+                }
+            </select>
+            <label class="visually-hidden" for="period-filter">Date range</label>
+            <select class="select-control" id="period-filter" name="period" onchange="this.form.submit()">
+                <option value="week" selected="@(Model.Period == "week")">Last 7 days</option>
+                <option value="month" selected="@(Model.Period == "month")">Last 30 days</option>
+                <option value="quarter" selected="@(Model.Period == "quarter")">Last 90 days</option>
+            </select>
+        </form>
     </div>
     <div class="chart-legend"><i></i> Current period <i class="legend-previous"></i> Previous period</div>
-    <div class="chart-wrap" role="img" aria-label="Energy usage report chart"><div class="chart-y-labels"><span>200</span><span>150</span><span>100</span><span>50</span></div><svg class="consumption-chart" viewBox="0 0 520 150" preserveAspectRatio="none" aria-hidden="true"><path class="chart-gridline" d="M0 22H520 M0 54H520 M0 86H520 M0 118H520"/><polyline class="chart-line" points="@points"/><polyline class="chart-line chart-line-previous" points="@string.Join(" ", series.Select((item, index) => $"{24 + index * 74},{130 - item.Previous / 2}"))"/></svg></div>
-    <div class="chart-months">@foreach (var item in series) { <span>@item.Period</span> }</div>
+    @if (series.Count == 0)
+    {
+        <p>No usage data is available for this period.</p>
+    }
+    else
+    {
+        <div class="chart-wrap" role="img" aria-label="Energy usage report chart for the last @Model.Days days">
+            <div class="chart-y-labels">
+                @foreach (var label in Model.ChartAxisLabels)
+                {
+                    <span>@label.ToString("N0")</span>
+                }
+            </div>
+            <svg class="consumption-chart" viewBox="0 0 520 150" preserveAspectRatio="none" aria-hidden="true">
+                <path class="chart-gridline" d="M0 20H520 M0 56.7H520 M0 93.3H520 M0 130H520" />
+                <polyline class="chart-line" points="@Model.CurrentPoints" />
+                <polyline class="chart-line chart-line-previous" points="@Model.PreviousPoints" />
+            </svg>
+        </div>
+        <div class="chart-months">
+            @foreach (var item in series)
+            {
+                <span>@item.Period</span>
+            }
+        </div>
+    }
 </section>
 <section class="panel recent-panel">
     <div class="panel-heading"><div><h2>Usage summary</h2><p>Consumption values in kWh</p></div></div>
-    <div class="table-responsive"><table class="data-table"><thead><tr><th>PERIOD</th><th>CURRENT</th><th>PREVIOUS</th><th>CHANGE</th><th>METERS INCLUDED</th></tr></thead><tbody>
-    @foreach (var item in series)
-    {
-        var change = item.Previous == 0 ? 0 : (item.Current - item.Previous) * 100d / item.Previous;
-        <tr><td><strong>@item.Period</strong></td><td>@item.Current kWh</td><td>@item.Previous kWh</td><td>@(change >= 0 ? "+" : "")@change.ToString("N1")%</td><td>@(meter is null ? ZoneDemoData.Meters.Count(m => m.Status == "Active") : 1)</td></tr>
-    }
-    </tbody></table></div>
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead><tr><th>PERIOD</th><th>CURRENT</th><th>PREVIOUS</th><th>CHANGE</th><th>METERS INCLUDED</th></tr></thead>
+            <tbody>
+            @foreach (var item in series)
+            {
+                var change = item.PreviousKwh == 0
+                    ? (decimal?)null
+                    : (item.CurrentKwh - item.PreviousKwh) * 100m / item.PreviousKwh;
+                <tr>
+                    <td><strong>@item.Period</strong></td>
+                    <td>@item.CurrentKwh.ToString("N1") kWh</td>
+                    <td>@item.PreviousKwh.ToString("N1") kWh</td>
+                    <td>@(change is null ? "—" : $"{(change >= 0 ? "+" : "")}{change.Value.ToString("N1")}%")</td>
+                    <td>@Model.MetersIncluded</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
 </section>

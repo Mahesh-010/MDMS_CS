@@ -1,0 +1,51 @@
+@page
+@model MDMS.Web.Pages.Enterprise.AlertsModel
+@{
+    ViewData["Title"] = "Alerts";
+    ViewData["Section"] = "Alerts";
+}
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ORGANISATION", "Alerts", "Review and update active meter alerts."))</div>
+@if (Model.PageError is not null)
+{
+    <div class="demo-banner" role="alert">@Model.PageError</div>
+}
+<div asp-validation-summary="All" class="validation-summary" role="alert"></div>
+<section class="panel bills-panel">
+    <div class="panel-heading"><div><h2>Organization alert log</h2><p>@Model.Alerts.Count alerts</p></div></div>
+    @if (Model.Alerts.Count == 0)
+    {
+        @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No alerts found", "New meter alerts will appear here when generated."))
+    }
+    else
+    {
+        <div class="table-responsive"><table class="data-table">
+            <thead><tr><th>ALERT</th><th>METER</th><th>CUSTOMER</th><th>SEVERITY</th><th>STATUS</th><th>RECEIVED</th><th>UPDATE</th></tr></thead>
+            <tbody>
+            @foreach (var alert in Model.Alerts)
+            {
+                <tr>
+                    <td><strong>@alert.Title</strong><small class="table-subtext">@alert.Id</small></td>
+                    <td>@(alert.MeterSerialNumber ?? "—")</td>
+                    <td>@(alert.CustomerName ?? "—")</td>
+                    <td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", alert.Severity)</td>
+                    <td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", alert.Status)</td>
+                    <td>@alert.CreatedAtUtc.ToString("dd MMM yyyy, HH:mm") UTC</td>
+                    <td>
+                        @if (alert.Status != "Resolved")
+                        {
+                            <form method="post" asp-page-handler="UpdateStatus" asp-route-id="@alert.Id" class="inline-action-form">
+                                <label class="visually-hidden" for="status-@alert.Id">New alert status</label>
+                                <select id="status-@alert.Id" name="status" class="select-control">
+                                    <option value="Investigating">Investigating</option>
+                                    <option value="Resolved">Resolved</option>
+                                </select>
+                                <button class="button button-outline" type="submit">Save</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+    }
+</section>

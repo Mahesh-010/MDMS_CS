@@ -1,0 +1,54 @@
+@page
+@model MDMS.Web.Pages.Enterprise.ReportsModel
+@{
+    ViewData["Title"] = "Reports & analytics";
+    ViewData["Section"] = "Reports & analytics";
+}
+<div class="page-heading">
+    @await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ORGANISATION", "Reports & analytics", "Live consumption, billing, and alert summary for the organization."))
+    <button class="button button-outline" type="button" onclick="window.print()">Print report</button>
+</div>
+@if (Model.PageError is not null)
+{
+    <div class="demo-banner" role="alert">@Model.PageError</div>
+}
+@if (Model.Summary is not null)
+{
+    <section class="stat-grid" aria-label="Organization report summary">
+        <article class="stat-card">
+            <div class="stat-top"><span class="stat-label">Customers</span></div>
+            <strong class="stat-value">@Model.Summary.CustomerCount</strong>
+            <div class="stat-foot">Active account owners</div>
+        </article>
+        <article class="stat-card">
+            <div class="stat-top"><span class="stat-label">Meter readings</span></div>
+            <strong class="stat-value">@Model.Summary.ReadingCount</strong>
+            <div class="stat-foot">@Model.Summary.From.ToString("dd MMM") – @Model.Summary.To.ToString("dd MMM yyyy")</div>
+        </article>
+        <article class="stat-card">
+            <div class="stat-top"><span class="stat-label">Consumption</span></div>
+            <strong class="stat-value">@Model.Summary.ConsumptionKwh.ToString("N2") kWh</strong>
+            <div class="stat-foot">Recorded in this period</div>
+        </article>
+        <article class="stat-card">
+            <div class="stat-top"><span class="stat-label">Unpaid bills</span></div>
+            <strong class="stat-value">₹@Model.Summary.UnpaidAmountInr.ToString("N2")</strong>
+            <div class="stat-foot">Past-due amount</div>
+        </article>
+    </section>
+    <section class="panel bills-panel">
+        <div class="panel-heading"><div><h2>Operational summary</h2><p>Reporting period: @Model.Summary.From.ToString("dd MMM yyyy") to @Model.Summary.To.ToString("dd MMM yyyy")</p></div></div>
+        <div class="table-responsive"><table class="data-table">
+            <thead><tr><th>MEASURE</th><th>VALUE</th></tr></thead>
+            <tbody>
+                <tr><td>Total meters</td><td>@Model.Summary.MeterCount</td></tr>
+                <tr><td>Active meters</td><td>@Model.Summary.ActiveMeterCount</td></tr>
+                <tr><td>Open alerts</td><td><a asp-page="/Enterprise/Alerts">@Model.Summary.OpenAlertCount — review alerts</a></td></tr>
+            </tbody>
+        </table></div>
+    </section>
+}
+else if (Model.PageError is null)
+{
+    @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No report data", "The API returned no report summary for this period."))
+}

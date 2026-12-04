@@ -1,42 +1,43 @@
 @page
+@model MDMS.Web.Pages.IndexModel
 @{
     ViewData["Title"] = "Dashboard";
     ViewData["Section"] = "Dashboard";
     var todayLabel = DateTime.Today.ToString("dddd, d MMMM yyyy").ToUpperInvariant();
-    var monthUse = EndUserDemoData.MonthlyConsumption[^1];
-    var chartPoints = string.Join(" ", EndUserDemoData.MonthlyConsumption.Select((value, index) =>
-    {
-        var x = 24 + index * 45;
-        var y = 120 - value / 4;
-        return $"{x},{y}";
-    }));
 }
 <div class="page-heading">
-    <div><span class="eyebrow">@todayLabel</span><h1>Good morning, Aarav <span class="wave">✦</span></h1><p>Here's what's happening with your energy today.</p></div>
+    <div><span class="eyebrow">@todayLabel</span><h1>Good morning, @Model.FirstName <span class="wave">✦</span></h1><p>Here's what's happening with your energy today.</p></div>
     <a class="button button-primary" asp-page="/Bills/Index">View latest bill <span aria-hidden="true">→</span></a>
 </div>
-<div class="demo-banner"><span aria-hidden="true">ⓘ</span> Preview data — connect the customer API to display live account information.</div>
+@if (Model.PageError is not null)
+{
+    <div class="demo-banner" role="alert">@Model.PageError</div>
+}
 <div class="stat-grid">
-    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("This month's use", $"{monthUse} kWh", "↓ 6.2%", "⌁", "icon-violet", "vs last month"))
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("This month's use", $"{Model.Usage.LastOrDefault()?.ConsumptionKwh ?? 0m:N1} kWh", "Recorded readings", "⌁", "icon-violet", "Current month"))
     @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Latest bill", "₹2,460.00", "Due 10 Dec", "₹", "icon-blue", "Statement due"))
     @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Outstanding", "₹2,460.00", "1 bill due", "!", "icon-amber", "Amount outstanding"))
     @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Active meters", "2", "Both online", "⌖", "icon-green", "Current status"))
 </div>
 <div class="content-grid dashboard-grid">
     <section class="panel consumption-panel">
-        <div class="panel-heading"><div><h2>Energy consumption</h2><p>Your usage over the last 12 months</p></div><select class="select-control" aria-label="Consumption range"><option>Last 12 months</option><option>Last 6 months</option></select></div>
-        <div class="chart-summary"><strong>326 <span>kWh</span></strong><span class="positive-pill">↓ 6.2% <small>vs last month</small></span></div>
-        <div class="chart-wrap" role="img" aria-label="Monthly energy usage from January to December">
-            <div class="chart-y-labels"><span>400</span><span>300</span><span>200</span><span>100</span></div>
+        <div class="panel-heading"><div><h2>Energy consumption</h2><p>Monthly usage from recorded meter readings</p></div><form method="get"><label class="visually-hidden" for="consumption-range">Consumption range</label><select class="select-control" id="consumption-range" name="months" onchange="this.form.submit()"><option value="12" selected="@(Model.Months == 12)">Last 12 months</option><option value="6" selected="@(Model.Months == 6)">Last 6 months</option></select></form></div>
+        <div class="chart-summary"><strong>@Model.TotalUsage.ToString("N1") <span>kWh</span></strong><span class="positive-pill">From meter readings</span></div>
+        <div class="chart-wrap" role="img" aria-label="Monthly energy usage for the last @Model.Months months">
+            @{
+                var chartMaximum = Model.Usage.Count == 0 ? 0m : Model.Usage.Max(item => item.ConsumptionKwh);
+            }
+            <div class="chart-y-labels"><span>@chartMaximum.ToString("N0")</span><span>@((chartMaximum * .75m).ToString("N0"))</span><span>@((chartMaximum * .5m).ToString("N0"))</span><span>@((chartMaximum * .25m).ToString("N0"))</span></div>
             <svg class="consumption-chart" viewBox="0 0 560 150" preserveAspectRatio="none" aria-hidden="true">
                 <defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#6c63ff" stop-opacity=".2"/><stop offset="100%" stop-color="#6c63ff" stop-opacity="0"/></linearGradient></defs>
                 <path class="chart-gridline" d="M0 22H560 M0 54H560 M0 86H560 M0 118H560"/>
-                <polygon class="chart-area" points="24,150 @chartPoints 534,150"/>
-                <polyline class="chart-line" points="@chartPoints"/>
-                <circle class="chart-point" cx="519" cy="38" r="4"/>
+                @if (Model.ChartPoints.Length > 0)
+                {
+                    <polyline class="chart-line" points="@Model.ChartPoints"/>
+                }
             </svg>
         </div>
-        <div class="chart-months"><span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span><span>Dec</span></div>
+        <div class="chart-months">@foreach (var month in Model.Usage) { <span>@month.Month.ToString("MMM")</span> }</div>
     </section>
     <section class="panel due-panel">
         <div class="panel-heading"><div><h2>Next payment</h2><p>November 2026 statement</p></div><span class="due-icon">₹</span></div>

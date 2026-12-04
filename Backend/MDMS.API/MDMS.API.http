@@ -1,4 +1,9 @@
 @MDMS.API_HostAddress = http://localhost:5235
+@accessToken = replace-with-token-from-login-response
+@meterId = replace-with-meter-id
+@userId = replace-with-user-id
+@zoneId = replace-with-zone-id
+@alertId = replace-with-alert-id
 
 GET {{MDMS.API_HostAddress}}/health
 Accept: application/json
@@ -12,6 +17,137 @@ Content-Type: application/json
   "email": "admin@example.in",
   "password": "<configured-bootstrap-password>",
   "role": "EnterpriseAdmin"
+}
+
+###
+
+# Use a new email and a unique password with at least 12 characters.
+POST {{MDMS.API_HostAddress}}/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "New Customer",
+  "email": "new.customer@example.in",
+  "password": "<choose-a-unique-password-of-at-least-12-characters>"
+}
+
+###
+
+GET {{MDMS.API_HostAddress}}/api/auth/me
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+GET {{MDMS.API_HostAddress}}/api/audit-logs?take=50
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+GET {{MDMS.API_HostAddress}}/api/reports/usage?months=6
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+GET {{MDMS.API_HostAddress}}/api/reports/usage?months=12
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+GET {{MDMS.API_HostAddress}}/api/reports/trend?days=30
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+PATCH {{MDMS.API_HostAddress}}/api/meters/{{meterId}}/status
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "status": "Pending"
+}
+
+###
+
+GET {{MDMS.API_HostAddress}}/api/zone-customers
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+PATCH {{MDMS.API_HostAddress}}/api/zone-customers/{{userId}}/status
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "isActive": false
+}
+
+###
+
+PATCH {{MDMS.API_HostAddress}}/api/alerts/{{alertId}}/status
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "status": "Investigating"
+}
+
+###
+
+GET {{MDMS.API_HostAddress}}/api/zone-settings?zoneId={{zoneId}}
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+PUT {{MDMS.API_HostAddress}}/api/zone-settings
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "zoneId": "{{zoneId}}",
+  "highConsumptionKwh": 450,
+  "lowConsumptionKwh": 15,
+  "readingFrequencyHours": 6,
+  "inactiveMeterDays": 30,
+  "emailNotifications": true,
+  "smsNotifications": false
+}
+
+###
+
+PATCH {{MDMS.API_HostAddress}}/api/users/{{userId}}/status
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "isActive": false
+}
+
+###
+
+PATCH {{MDMS.API_HostAddress}}/api/users/{{userId}}/password
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "password": "<new-unique-password-of-at-least-12-characters>"
+}
+
+###
+
+POST {{MDMS.API_HostAddress}}/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Existing Customer",
+  "email": "admin@example.in",
+  "password": "<choose-a-unique-password-of-at-least-12-characters>"
 }
 
 ###

@@ -12,6 +12,7 @@ public sealed class MdmsDbContext(DbContextOptions<MdmsDbContext> options) : DbC
     public DbSet<Bill> Bills => Set<Bill>();
     public DbSet<MeterAlert> Alerts => Set<MeterAlert>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<ZoneSettings> ZoneSettings => Set<ZoneSettings>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -83,6 +84,15 @@ public sealed class MdmsDbContext(DbContextOptions<MdmsDbContext> options) : DbC
                 .WithMany()
                 .HasForeignKey(alert => alert.MeterId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<ZoneSettings>(entity =>
+        {
+            entity.HasKey(settings => settings.ZoneId);
+            entity.HasOne(settings => settings.Zone)
+                .WithOne()
+                .HasForeignKey<ZoneSettings>(settings => settings.ZoneId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<AuditLog>(entity =>
