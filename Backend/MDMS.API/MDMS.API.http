@@ -21,6 +21,28 @@ Content-Type: application/json
 
 ###
 
+# Only active accounts receive an email; the response is the same either way.
+POST {{MDMS.API_HostAddress}}/api/auth/forgot-password
+Content-Type: application/json
+
+{
+  "email": "customer@example.in"
+}
+
+###
+
+# Use the email and token from the reset email. The token can only be used once.
+POST {{MDMS.API_HostAddress}}/api/auth/reset-password
+Content-Type: application/json
+
+{
+  "email": "customer@example.in",
+  "token": "<token-from-reset-email>",
+  "newPassword": "<new-unique-password-of-at-least-12-characters>"
+}
+
+###
+
 # Use a new email and a unique password with at least 12 characters.
 POST {{MDMS.API_HostAddress}}/api/auth/register
 Content-Type: application/json
