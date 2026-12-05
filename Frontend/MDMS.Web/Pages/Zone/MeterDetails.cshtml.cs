@@ -13,6 +13,8 @@ public sealed class MeterDetailsModel(
     IHttpClientFactory httpClientFactory,
     ILogger<MeterDetailsModel> logger) : PageModel
 {
+    public string Period { get; private set; } = "week";
+    public string MeterRouteId { get; private set; } = "";
     public MeterDetailsEntry? Meter { get; private set; }
     public IReadOnlyList<UsagePoint> Readings { get; private set; } = [];
     public IReadOnlyList<ReadingEntry> RecentReadings { get; private set; } = [];
@@ -32,8 +34,10 @@ public sealed class MeterDetailsModel(
     public string CurrentPoints => BuildPoints(item => item.CurrentKwh);
     public string PreviousPoints => BuildPoints(item => item.PreviousKwh);
 
-    public async Task<IActionResult> OnGetAsync(string id, CancellationToken cancellationToken)
+    public async Task<IActionResult> OnGetAsync(string id, string? period, CancellationToken cancellationToken)
     {
+        Period = period is "day" or "week" or "month" or "year" ? period : "week";
+        MeterRouteId = id;
         if (Guid.TryParse(id, out var meterId))
         {
             var meter = await GetApiAsync<MeterEntry>($"api/meters/{meterId:D}", cancellationToken);
@@ -46,6 +50,13 @@ public sealed class MeterDetailsModel(
                 $"api/meters/{meterId:D}/readings",
                 cancellationToken);
             if (readings is null)
+            {
+                return Page();
+            }
+            var trend = await GetApiAsync<List<TrendEntry>>(
+                $"api/reports/trend?meterId={meterId:D}&period={Period}",
+                cancellationToken);
+            if (trend is null)
             {
                 return Page();
             }
@@ -66,7 +77,11 @@ public sealed class MeterDetailsModel(
                 meter.ZoneName,
                 "Not specified",
                 "Latest consumption");
-            Readings = BuildUsage(readings);
+            Readings = trend.Select(point => new UsagePoint(
+                point.Period,
+                point.From,
+                point.CurrentKwh,
+                point.PreviousKwh)).ToArray();
             RecentReadings = readings.Take(7)
                 .Select(reading => new ReadingEntry(
                     DateOnly.FromDateTime(reading.ReadAtUtc.UtcDateTime),
@@ -178,26 +193,6 @@ public sealed class MeterDetailsModel(
         }));
     }
 
-    private static IReadOnlyList<UsagePoint> BuildUsage(IReadOnlyList<MeterReadingEntry> readings)
-    {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var readingsByDate = readings
-            .GroupBy(reading => DateOnly.FromDateTime(reading.ReadAtUtc.UtcDateTime))
-            .ToDictionary(group => group.Key, group => group.Sum(reading => reading.ConsumptionKwh));
-
-        return Enumerable.Range(0, 7)
-            .Select(index =>
-            {
-                var date = today.AddDays(index - 6);
-                return new UsagePoint(
-                    date.ToString("dd MMM", CultureInfo.InvariantCulture),
-                    date,
-                    readingsByDate.GetValueOrDefault(date),
-                    readingsByDate.GetValueOrDefault(date.AddDays(-7)));
-            })
-            .ToArray();
-    }
-
     public sealed record MeterDetailsEntry(
         string SerialNumber,
         string OwnerName,
@@ -230,4 +225,6 @@ public sealed class MeterDetailsModel(
         decimal? LatestConsumptionKwh);
 
     public sealed record MeterReadingEntry(Guid Id, Guid MeterId, DateTimeOffset ReadAtUtc, decimal ConsumptionKwh);
+
+    public sealed record TrendEntry(string Period, DateOnly From, DateOnly To, decimal CurrentKwh, decimal PreviousKwh);
 }

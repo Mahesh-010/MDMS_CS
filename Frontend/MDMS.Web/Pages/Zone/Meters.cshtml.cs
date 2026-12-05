@@ -48,6 +48,7 @@ public sealed class MetersModel(
     [Required, RegularExpression("^(Active|Pending|Deactivated)$")]
     public string EditStatus { get; set; } = "Active";
 
+    public List<Guid> MeterIds { get; set; } = [];
     public string Search { get; private set; } = "";
     public string Status { get; private set; } = "All";
     public string ZoneName { get; private set; } = "Assigned zone";
@@ -205,6 +206,35 @@ public sealed class MetersModel(
         return RedirectToPage(new { notice = "status" });
     }
 
+    public async Task<IActionResult> OnPostBulkDeactivateAsync(
+        List<Guid>? meterIds,
+        string? search,
+        string? status,
+        int currentPage = 1,
+        CancellationToken cancellationToken = default)
+    {
+        var selectedIds = meterIds?.Distinct().ToArray() ?? [];
+        if (selectedIds.Length is < 1 or > 100)
+        {
+            PageError = "Select between 1 and 100 meters to deactivate.";
+            await LoadPageAsync(search, status, currentPage, false, null, cancellationToken);
+            return Page();
+        }
+
+        using var client = CreateApiClient();
+        using var response = await client.PostAsJsonAsync(
+            "api/meters/bulk-deactivate",
+            new { MeterIds = selectedIds },
+            cancellationToken);
+        if (await HandleMutationFailureAsync(response, cancellationToken) is IActionResult failure)
+        {
+            await LoadPageAsync(search, status, currentPage, false, null, cancellationToken);
+            return failure;
+        }
+
+        return RedirectToPage(new { search, status, currentPage, notice = "bulk-status" });
+    }
+
     private async Task LoadPageAsync(
         string? search,
         string? status,
@@ -224,6 +254,7 @@ public sealed class MetersModel(
             "created" => "Meter added successfully.",
             "updated" => "Meter details updated successfully.",
             "status" => "Meter status updated successfully.",
+            "bulk-status" => "Selected meters were deactivated.",
             _ => null
         };
 

@@ -33,17 +33,20 @@ else
                 }
             </select>
             <label class="visually-hidden" for="period-filter">Date range</label>
-            <select class="select-control" id="period-filter" name="period" onchange="this.form.submit()">
-                <option value="day" selected="@(Model.Period == "day")">Day buckets</option>
-                <option value="week" selected="@(Model.Period == "week")">Week buckets</option>
-                <option value="month" selected="@(Model.Period == "month")">Month buckets</option>
-                <option value="year" selected="@(Model.Period == "year")">Year bucket</option>
-            </select>
+            <input type="hidden" name="period" value="@Model.Period" />
             <label class="visually-hidden" for="from-date">From date</label><input type="date" id="from-date" name="from" value="@Model.From.ToString("yyyy-MM-dd")" />
             <label class="visually-hidden" for="to-date">To date</label><input type="date" id="to-date" name="to" value="@Model.To.ToString("yyyy-MM-dd")" />
             <button type="submit" class="button button-outline">Apply</button>
         </form>
     </div>
+    @await Html.PartialAsync("/Pages/Shared/_Tabs.cshtml", new MDMS.Web.Models.TabsViewModel(
+        "Energy chart period",
+        [
+            new("Day", Url.Page("/Zone/Reports", new { period = "day", meterId = Model.MeterId, from = Model.From.ToString("yyyy-MM-dd"), to = Model.To.ToString("yyyy-MM-dd") })!, Model.Period == "day"),
+            new("Week", Url.Page("/Zone/Reports", new { period = "week", meterId = Model.MeterId, from = Model.From.ToString("yyyy-MM-dd"), to = Model.To.ToString("yyyy-MM-dd") })!, Model.Period == "week"),
+            new("Month", Url.Page("/Zone/Reports", new { period = "month", meterId = Model.MeterId, from = Model.From.ToString("yyyy-MM-dd"), to = Model.To.ToString("yyyy-MM-dd") })!, Model.Period == "month"),
+            new("Year", Url.Page("/Zone/Reports", new { period = "year", meterId = Model.MeterId, from = Model.From.ToString("yyyy-MM-dd"), to = Model.To.ToString("yyyy-MM-dd") })!, Model.Period == "year")
+        ]))
     <div class="chart-legend"><i></i> Current period <i class="legend-previous"></i> Previous period</div>
     @if (series.Count == 0)
     {

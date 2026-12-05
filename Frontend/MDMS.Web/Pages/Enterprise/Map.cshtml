@@ -19,7 +19,7 @@
         const bounds = [];
         markers.forEach(zone => {
             const point = [zone.latitude, zone.longitude]; bounds.push(point);
-            L.marker(point).addTo(map).bindPopup(`<strong>${escapeHtml(zone.name)}</strong><br>${escapeHtml(zone.city)}<br>Customers: ${zone.customerCount}<br>Monthly consumption: ${zone.monthlyConsumptionKwh.toLocaleString()} kWh<br>Critical alerts: ${zone.criticalAlertCount}`);
+            L.marker(point).addTo(map).bindPopup(`<strong>${escapeHtml(zone.name)}</strong><br>${escapeHtml(zone.city)}<br>Customers: ${zone.customerCount}<br>This-month consumption: ${zone.monthlyConsumptionKwh.toLocaleString('en-IN')} kWh<br>Critical alerts: ${zone.criticalAlertCount}`);
         });
         map.fitBounds(bounds, { padding: [28, 28], maxZoom: 10 });
     } else { map.setView([20.5937, 78.9629], 4); }

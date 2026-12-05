@@ -50,10 +50,14 @@
     <section class="panel">
         <div class="panel-heading">
             <div><h2>Zone usage comparison</h2><p>Recorded consumption by zone and time bucket.</p></div>
-            <form method="get" class="filter-form">
-                <label>Comparison period<select name="period" class="select-control" onchange="this.form.submit()"><option value="week" selected="@(Model.Period == "week")">Week</option><option value="month" selected="@(Model.Period == "month")">Month</option><option value="year" selected="@(Model.Period == "year")">Year</option></select></label>
-                <input type="hidden" name="year" value="@Model.Year" />
-            </form>
+            @await Html.PartialAsync("/Pages/Shared/_Tabs.cshtml", new MDMS.Web.Models.TabsViewModel(
+                "Zone comparison chart period",
+                [
+                    new("Day", Url.Page("/Enterprise/Reports", new { period = "day", year = Model.Year })!, Model.Period == "day"),
+                    new("Week", Url.Page("/Enterprise/Reports", new { period = "week", year = Model.Year })!, Model.Period == "week"),
+                    new("Month", Url.Page("/Enterprise/Reports", new { period = "month", year = Model.Year })!, Model.Period == "month"),
+                    new("Year", Url.Page("/Enterprise/Reports", new { period = "year", year = Model.Year })!, Model.Period == "year")
+                ]))
         </div>
         @if (Model.Comparison is null || Model.Comparison.Labels.Count == 0)
         {

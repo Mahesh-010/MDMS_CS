@@ -16,8 +16,11 @@
         @foreach (var z in Model.Zones) {
             <tr><td><strong>@z.Code</strong><br/><a asp-page="/Enterprise/ZoneDetails" asp-route-id="@z.Id">@z.Name</a></td><td>@z.City, @z.State<br/>@z.Pincode</td><td>@(z.AdminName ?? "Unassigned")</td><td>@z.MeterCount</td><td>@z.CustomerCount</td><td>@(z.IsActive ? "Active" : "Inactive")</td>
                 <td><button class="btn btn-sm btn-outline-primary" type="button" data-zone='@System.Text.Json.JsonSerializer.Serialize(z, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))' onclick="editZone(this)">Edit</button>
-                    <form method="post" asp-page-handler="ToggleStatus" asp-route-page="@Model.CurrentPage" asp-route-search="@Model.Search" asp-route-name="@Model.NameFilter" asp-route-location="@Model.LocationFilter" asp-route-status="@Model.StatusFilter" class="d-inline" onsubmit="return confirmZoneStatus(event, '@z.Id', @(z.IsActive.ToString().ToLowerInvariant()), @z.MeterCount, '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(z.Name))')">
-                        <input type="hidden" name="ZoneId" value="@z.Id"/><input type="hidden" name="IsActive" value="@(!z.IsActive)"/><button class="btn btn-sm btn-outline-secondary" type="submit">@(z.IsActive ? "Deactivate" : "Activate")</button>
+                    <form method="post" asp-page-handler="ToggleStatus" asp-route-page="@Model.CurrentPage" asp-route-search="@Model.Search" asp-route-name="@Model.NameFilter" asp-route-location="@Model.LocationFilter" asp-route-status="@Model.StatusFilter" class="d-inline"
+                          data-confirm="true"
+                          data-confirm-title="@(z.IsActive ? "Deactivate zone?" : "Activate zone?")"
+                          data-confirm-message="@(z.IsActive ? $"Deactivate {z.Name}? This zone has {z.MeterCount} meters." : $"Activate {z.Name}?")">
+                        <input type="hidden" name="ZoneId" value="@z.Id"/><input type="hidden" name="IsActive" value="@(!z.IsActive)"/><button class="btn btn-sm btn-outline-secondary" type="submit" data-saving-label="Saving…">@(z.IsActive ? "Deactivate" : "Activate")</button>
                     </form>
                 </td>
             </tr>
@@ -36,10 +39,8 @@
     <label>Description<input asp-for="Input.Description" maxlength="500"/></label><label>Latitude<input asp-for="Input.Latitude" type="number" min="-90" max="90" step="any"/></label><label>Longitude<input asp-for="Input.Longitude" type="number" min="-180" max="180" step="any"/></label></div>
     <div class="dialog-actions"><button class="btn btn-primary" type="submit">Save zone</button><button class="btn btn-outline-secondary" type="button" onclick="document.getElementById('zone-form-dialog').close()">Cancel</button></div>
 </form></dialog>
-@await Html.PartialAsync("/Pages/Shared/_ConfirmDialog.cshtml")
 @section Scripts { <script>
 function openZoneForm(){const f=document.getElementById('zone-form');f.reset();document.getElementById('Input_Id').value='';document.getElementById('Input_ConcurrencyStamp').value='00000000-0000-0000-0000-000000000000';document.getElementById('Input_IsActive').value='true';document.getElementById('zone-form-title').textContent='Add zone';document.getElementById('zone-form-dialog').showModal();}
 function editZone(button){const z=JSON.parse(button.dataset.zone);openZoneForm();for(const k of ['Id','Code','Name','City','State','Pincode','Description','Latitude','Longitude','AdminId','ConcurrencyStamp','IsActive']){const e=document.getElementById('Input_'+k);if(e)e.value=z[k]??'';}const admin=document.getElementById('Input_AdminId');if(z.adminId&&!admin.querySelector('option[value="'+z.adminId+'"]')){const option=document.createElement('option');option.value=z.adminId;option.textContent=z.adminName+' (currently assigned)';admin.appendChild(option);}document.getElementById('zone-form-title').textContent='Edit zone';}
-function confirmZoneStatus(event,id,isActive,count,name){event.preventDefault();const form=event.currentTarget;showConfirmDialog((isActive?'Deactivate':'Activate')+' '+name+'?', 'This zone has '+count+' meters. Continue?',()=>form.submit());return false;}
 </script> }
 @if (ViewData["OpenZoneForm"] is true) { <script>document.addEventListener('DOMContentLoaded',()=>document.getElementById('zone-form-dialog').showModal());</script> }

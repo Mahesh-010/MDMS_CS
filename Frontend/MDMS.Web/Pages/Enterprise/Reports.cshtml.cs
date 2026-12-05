@@ -33,7 +33,7 @@ public sealed class ReportsModel(
     public async Task OnGetAsync(int? year = null, string? period = null, CancellationToken cancellationToken = default)
     {
         Year = year is >= 2000 && year <= DateTime.UtcNow.Year ? year.Value : DateTime.UtcNow.Year;
-        Period = period is "week" or "month" or "year" ? period : "month";
+        Period = period is "day" or "week" or "month" or "year" ? period : "month";
         Summary = await GetApiAsync<ReportEntry>("api/reports/summary", cancellationToken);
         Comparison = await GetApiAsync<ZoneComparisonResponse>($"api/reports/zone-comparison?period={Period}", cancellationToken);
         UserStatus = await GetApiAsync<UserStatusEntry>($"api/reports/user-status?year={Year}", cancellationToken);
@@ -61,7 +61,7 @@ public sealed class ReportsModel(
         if (!response.IsSuccessStatusCode)
         {
             PageError = "The consumption report could not be generated.";
-            await OnGetAsync(cancellationToken);
+            await OnGetAsync(cancellationToken: cancellationToken);
             return Page();
         }
         var contentType = response.Content.Headers.ContentType?.MediaType ?? (format == "pdf" ? "application/pdf" : "text/csv");

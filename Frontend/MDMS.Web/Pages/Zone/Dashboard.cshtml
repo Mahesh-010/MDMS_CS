@@ -24,10 +24,14 @@ else
         <section class="panel consumption-panel">
             <div class="panel-heading">
                 <div><h2>Zone consumption</h2><p>Recorded readings across zone meters · @Model.PeriodLabel.ToLowerInvariant()</p></div>
-                <div class="filter-form">
-                    <a class="button button-outline @(Model.Range == "week" ? "range-active" : "")" asp-page="/Zone/Dashboard" asp-route-range="week">Week</a>
-                    <a class="button button-outline @(Model.Range == "month" ? "range-active" : "")" asp-page="/Zone/Dashboard" asp-route-range="month">Month</a>
-                </div>
+                @await Html.PartialAsync("/Pages/Shared/_Tabs.cshtml", new MDMS.Web.Models.TabsViewModel(
+                    "Consumption chart period",
+                    [
+                        new("Day", Url.Page("/Zone/Dashboard", new { range = "day" })!, Model.Range == "day"),
+                        new("Week", Url.Page("/Zone/Dashboard", new { range = "week" })!, Model.Range == "week"),
+                        new("Month", Url.Page("/Zone/Dashboard", new { range = "month" })!, Model.Range == "month"),
+                        new("Year", Url.Page("/Zone/Dashboard", new { range = "year" })!, Model.Range == "year")
+                    ]))
             </div>
             <div class="chart-summary"><strong>@Model.CurrentUsage.ToString("N0") <span>kWh</span></strong><span class="positive-pill">@Model.ChangeDescription</span></div>
             @if (Model.Usage.Count == 0)
@@ -37,7 +41,7 @@ else
             else
             {
                 <div class="chart-legend"><i></i> Current period <i class="legend-previous"></i> Previous period</div>
-                <div class="chart-wrap" role="img" aria-label="Zone electricity consumption over the last @Model.Days days">
+                <div class="chart-wrap" role="img" aria-label="Zone electricity consumption chart using @Model.PeriodLabel.ToLowerInvariant()">
                     <div class="chart-y-labels">
                         @foreach (var label in Model.ChartAxisLabels)
                         {

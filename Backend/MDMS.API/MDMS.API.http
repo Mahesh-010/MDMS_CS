@@ -206,6 +206,13 @@ Authorization: Bearer {{customer1Token}}
 
 ###
 
+# Enterprise Admin zone markers with coordinates and current-month activity.
+GET {{MDMS.API_HostAddress}}/api/zones/map
+Authorization: Bearer {{enterpriseAdminToken}}
+Accept: application/json
+
+###
+
 # Expected 403: ZoneAdmin cannot read enterprise audit logs.
 GET {{MDMS.API_HostAddress}}/api/audit-logs
 Authorization: Bearer {{zoneAToken}}

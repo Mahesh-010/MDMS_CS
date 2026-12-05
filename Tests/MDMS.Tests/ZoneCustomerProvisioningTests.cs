@@ -80,6 +80,78 @@ public sealed class ZoneCustomerProvisioningTests
         Assert.Empty(await dbContext.Users.ToListAsync());
     }
 
+    [Fact]
+    public async Task ZoneAdminCanUpdateCustomerNameWithinAssignedZone()
+    {
+        var options = new DbContextOptionsBuilder<MdmsDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+        await using var dbContext = new MdmsDbContext(options);
+        var zone = new Zone { Code = "ZONE-1", Name = "Zone 1", City = "Mangaluru", State = "Karnataka" };
+        var customer = new AppUser
+        {
+            FullName = "Old Name",
+            Email = "customer@example.in",
+            Role = UserRole.EndUser,
+            ZoneId = zone.Id
+        };
+        dbContext.Zones.Add(zone);
+        dbContext.Users.Add(customer);
+        await dbContext.SaveChangesAsync();
+        var controller = CreateController(
+            dbContext,
+            new FakePasswordHashService(),
+            new FakePasswordResetService(),
+            UserRole.ZoneAdmin,
+            zone.Id);
+
+        var result = await controller.UpdateCustomer(
+            customer.Id,
+            new UpdateZoneCustomerRequest { FullName = "  Updated Name " },
+            CancellationToken.None);
+
+        var updated = Assert.IsType<OkObjectResult>(result.Result).Value as ZoneCustomerResponse;
+        Assert.NotNull(updated);
+        Assert.Equal("Updated Name", updated.FullName);
+        Assert.Equal("customer@example.in", updated.Email);
+        Assert.Equal("Updated Name", (await dbContext.Users.SingleAsync()).FullName);
+        var audit = Assert.Single(await dbContext.AuditLogs.ToListAsync());
+        Assert.Equal("Update", audit.Action);
+    }
+
+    [Fact]
+    public async Task ZoneAdminCannotUpdateCustomerOutsideAssignedZone()
+    {
+        var options = new DbContextOptionsBuilder<MdmsDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+        await using var dbContext = new MdmsDbContext(options);
+        var customer = new AppUser
+        {
+            FullName = "Other Zone Customer",
+            Email = "other@example.in",
+            Role = UserRole.EndUser,
+            ZoneId = Guid.NewGuid()
+        };
+        dbContext.Users.Add(customer);
+        await dbContext.SaveChangesAsync();
+        var controller = CreateController(
+            dbContext,
+            new FakePasswordHashService(),
+            new FakePasswordResetService(),
+            UserRole.ZoneAdmin,
+            Guid.NewGuid());
+
+        var result = await controller.UpdateCustomer(
+            customer.Id,
+            new UpdateZoneCustomerRequest { FullName = "Unauthorized update" },
+            CancellationToken.None);
+
+        Assert.IsType<NotFoundResult>(result.Result);
+        Assert.Equal("Other Zone Customer", (await dbContext.Users.SingleAsync()).FullName);
+        Assert.Empty(await dbContext.AuditLogs.ToListAsync());
+    }
+
     private static ZoneCustomersController CreateController(
         MdmsDbContext dbContext,
         IPasswordHashService passwordHashService,

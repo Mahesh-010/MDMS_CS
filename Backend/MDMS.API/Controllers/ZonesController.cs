@@ -112,16 +112,21 @@ public sealed class ZonesController(MdmsDbContext dbContext) : ControllerBase
     }
 
     [HttpGet("map")]
+    [ProducesResponseType<IReadOnlyList<ZoneMapMarker>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<ZoneMapMarker>>> GetMapMarkers(CancellationToken cancellationToken)
     {
         var monthStart = new DateOnly(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1);
         var fromUtc = new DateTimeOffset(monthStart.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var toUtc = DateTimeOffset.UtcNow;
         var markers = await dbContext.Zones.AsNoTracking().Where(zone => zone.IsActive && zone.Latitude != null && zone.Longitude != null)
             .OrderBy(zone => zone.Name)
             .Select(zone => new ZoneMapMarker(
                 zone.Id, zone.Name, zone.City, zone.Latitude!.Value, zone.Longitude!.Value,
-                zone.Users.Count(user => user.Role == UserRole.EndUser && user.IsActive),
-                zone.Meters.SelectMany(meter => meter.Readings).Where(reading => reading.ReadAtUtc >= fromUtc).Sum(reading => (decimal?)reading.ConsumptionKwh) ?? 0m,
+                dbContext.Users.Count(user => user.Role == UserRole.EndUser && user.IsActive
+                    && (user.ZoneId == zone.Id || user.Meters.Any(meter => meter.ZoneId == zone.Id))),
+                zone.Meters.SelectMany(meter => meter.Readings)
+                    .Where(reading => reading.ReadAtUtc >= fromUtc && reading.ReadAtUtc < toUtc)
+                    .Sum(reading => (decimal?)reading.ConsumptionKwh) ?? 0m,
                 dbContext.Alerts.Count(alert => alert.ZoneId == zone.Id && alert.Severity == "Critical" && alert.Status != "Resolved")))
             .ToListAsync(cancellationToken);
         return Ok(markers);

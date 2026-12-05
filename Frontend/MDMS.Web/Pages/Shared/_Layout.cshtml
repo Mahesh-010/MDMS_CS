@@ -90,9 +90,15 @@
             </aside>
             <main class="main-shell">
                 <header class="topbar">
-                    <button class="icon-button mobile-menu" type="button" id="menu-toggle" aria-label="Open navigation">☰</button>
+                    <button class="icon-button mobile-menu" type="button" id="menu-toggle" aria-label="Open navigation" aria-expanded="false" aria-controls="app-sidebar">☰</button>
                     <div class="breadcrumb-label">My account <span>/</span> @ViewData["Section"]</div>
                     <div class="topbar-actions">
+                        <label class="visually-hidden" for="language-selector">Language (display only)</label>
+                        <select class="language-selector" id="language-selector" aria-label="Language (display only)">
+                            <option value="en">English</option>
+                            <option value="kn">ಕನ್ನಡ</option>
+                            <option value="hi">हिन्दी</option>
+                        </select>
                         <button class="icon-button theme-toggle" type="button" id="theme-toggle" aria-label="Switch color theme" title="Switch color theme">◐</button>
                         @await Component.InvokeAsync("NotificationBell")
                         <span class="topbar-divider"></span>
@@ -109,6 +115,10 @@
     else
     {
         @RenderBody()
+    }
+    @if (ViewData["Standalone"] as bool? != true)
+    {
+        @await Html.PartialAsync("/Pages/Shared/_ConfirmDialog.cshtml")
     }
     <script src="~/js/site.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)

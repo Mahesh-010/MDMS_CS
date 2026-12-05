@@ -1,0 +1,7 @@
+@model MDMS.Web.Models.TabsViewModel
+<nav class="ui-tabs" aria-label="@Model.Label">
+    @foreach (var tab in Model.Tabs)
+    {
+        <a class="ui-tab @(tab.Active ? "active" : "")" href="@tab.Href" aria-current="@(tab.Active ? "page" : null)">@tab.Label</a>
+    }
+</nav>

@@ -248,11 +248,80 @@ public sealed class ZoneCustomersController(
                     : user.Meters.Count(meter => meter.ZoneId == scopedZoneId)))
             .SingleAsync(cancellationToken));
     }
+
+    [HttpPut("{id:guid}")]
+    public async Task<ActionResult<ZoneCustomerResponse>> UpdateCustomer(
+        Guid id,
+        UpdateZoneCustomerRequest request,
+        CancellationToken cancellationToken)
+    {
+        var customerQuery = dbContext.Users.Where(user => user.Id == id && user.Role == UserRole.EndUser);
+        Guid? scopedZoneId = null;
+        if (!User.IsInRole(nameof(UserRole.EnterpriseAdmin)))
+        {
+            if (!Guid.TryParse(User.FindFirstValue("zone_id"), out var zoneId))
+            {
+                return Forbid();
+            }
+
+            customerQuery = customerQuery.Where(user => user.ZoneId == zoneId
+                || user.Meters.Any(meter => meter.ZoneId == zoneId))
+                .Where(_ => dbContext.Zones.Any(zone => zone.Id == zoneId && zone.IsActive));
+            scopedZoneId = zoneId;
+        }
+
+        var customer = await customerQuery.SingleOrDefaultAsync(cancellationToken);
+        if (customer is null)
+        {
+            return NotFound();
+        }
+
+        var fullName = request.FullName.Trim();
+        if (!string.Equals(customer.FullName, fullName, StringComparison.Ordinal))
+        {
+            customer.FullName = fullName;
+            dbContext.AuditLogs.Add(new AuditLog
+            {
+                UserId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId) ? actorId : null,
+                ZoneId = scopedZoneId ?? customer.ZoneId,
+                Action = "Update",
+                EntityType = nameof(AppUser),
+                EntityId = customer.Id.ToString(),
+                Outcome = "Success",
+                Details = "Customer account name updated."
+            });
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        return Ok(await dbContext.Users
+            .AsNoTracking()
+            .Where(user => user.Id == id)
+            .Select(user => new ZoneCustomerResponse(
+                user.Id,
+                user.FullName,
+                user.Email,
+                user.IsActive,
+                user.ZoneId,
+                user.Meters
+                    .Where(meter => scopedZoneId == null || meter.ZoneId == scopedZoneId)
+                    .Select(meter => meter.Zone.Name)
+                    .FirstOrDefault() ?? (user.Zone == null ? null : user.Zone.Name),
+                scopedZoneId == null
+                    ? user.Meters.Count
+                    : user.Meters.Count(meter => meter.ZoneId == scopedZoneId)))
+            .SingleAsync(cancellationToken));
+    }
 }
 
 public sealed record UpdateZoneCustomerStatusRequest
 {
     public required bool IsActive { get; init; }
+}
+
+public sealed class UpdateZoneCustomerRequest
+{
+    [Required, StringLength(160, MinimumLength = 2)]
+    public string FullName { get; init; } = "";
 }
 
 public sealed class CreateZoneCustomerRequest

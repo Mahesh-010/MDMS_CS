@@ -17,18 +17,18 @@ public sealed class IndexModel(
     IEndUserApiClient endUserApi,
     IBillsApiClient billsApi) : PageModel
 {
-    public int Months { get; private set; } = 12;
+    public string Period { get; private set; } = "month";
     public string FirstName => User.Identity?.Name?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "there";
-    public IReadOnlyList<UsageMonth> Usage { get; private set; } = [];
+    public IReadOnlyList<UsageTrendEntry> Usage { get; private set; } = [];
     public string ChartPoints { get; private set; } = "";
-    public decimal TotalUsage => Usage.Sum(item => item.ConsumptionKwh);
+    public decimal TotalUsage => Usage.Sum(item => item.CurrentKwh);
     public string? PageError { get; private set; }
     public EndUserDashboard? Dashboard { get; private set; }
     public IReadOnlyList<BillRow> RecentBills { get; private set; } = [];
 
-    public async Task<IActionResult> OnGetAsync(int months = 12, CancellationToken cancellationToken = default)
+    public async Task<IActionResult> OnGetAsync(string? period = null, CancellationToken cancellationToken = default)
     {
-        Months = months is 6 or 12 ? months : 12;
+        Period = period is "day" or "week" or "month" or "year" ? period : "month";
         var accessToken = User.FindFirst("mdms:access_token")?.Value;
         if (string.IsNullOrWhiteSpace(accessToken))
         {
@@ -42,7 +42,7 @@ public sealed class IndexModel(
             RecentBills = (await billsApi.GetBillsAsync(null, null, "periodEnd", "desc", 1, cancellationToken)).Items.Take(3).ToArray();
             using var client = httpClientFactory.CreateClient("MdmsApi");
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-            using var response = await client.GetAsync($"api/reports/usage?months={Months}", cancellationToken);
+            using var response = await client.GetAsync($"api/reports/trend?period={Period}", cancellationToken);
             if (response.StatusCode == HttpStatusCode.Unauthorized)
             {
                 await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
@@ -56,7 +56,7 @@ public sealed class IndexModel(
                 return Page();
             }
 
-            Usage = await response.Content.ReadFromJsonAsync<List<UsageMonth>>(cancellationToken)
+            Usage = await response.Content.ReadFromJsonAsync<List<UsageTrendEntry>>(cancellationToken)
                 ?? throw new JsonException("The usage history response was empty.");
             ChartPoints = BuildChartPoints(Usage);
             return Page();
@@ -90,21 +90,21 @@ public sealed class IndexModel(
         }
     }
 
-    private static string BuildChartPoints(IReadOnlyList<UsageMonth> usage)
+    private static string BuildChartPoints(IReadOnlyList<UsageTrendEntry> usage)
     {
         if (usage.Count == 0)
         {
             return "";
         }
 
-        var maximum = Math.Max(1m, usage.Max(item => item.ConsumptionKwh));
+        var maximum = Math.Max(1m, usage.Max(item => item.CurrentKwh));
         return string.Join(" ", usage.Select((item, index) =>
         {
             var x = usage.Count == 1 ? 279m : 24m + index * 510m / (usage.Count - 1);
-            var y = 130m - item.ConsumptionKwh / maximum * 100m;
+            var y = 130m - item.CurrentKwh / maximum * 100m;
             return $"{x.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)},{y.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}";
         }));
     }
 
-    public sealed record UsageMonth(DateOnly Month, decimal ConsumptionKwh);
+    public sealed record UsageTrendEntry(string Period, DateOnly From, DateOnly To, decimal CurrentKwh, decimal PreviousKwh);
 }

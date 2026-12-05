@@ -1,7 +1,7 @@
-<dialog id="confirm-dialog" class="mdms-dialog mdms-confirm-dialog" aria-labelledby="confirm-dialog-title">
+<dialog id="confirm-dialog" class="mdms-dialog mdms-confirm-dialog" aria-labelledby="confirm-dialog-title" aria-describedby="confirm-dialog-message">
     <div><h2 id="confirm-dialog-title">Please confirm</h2><p id="confirm-dialog-message"></p></div>
-    <div class="dialog-actions"><button id="confirm-dialog-accept" type="button" class="btn btn-danger">Continue</button><button type="button" class="btn btn-outline-secondary" onclick="document.getElementById('confirm-dialog').close()">Cancel</button></div>
+    <div class="dialog-actions"><button id="confirm-dialog-accept" type="button" class="btn btn-danger">Continue</button><button id="confirm-dialog-cancel" type="button" class="btn btn-outline-secondary">Cancel</button></div>
 </dialog>
 <script>
-function showConfirmDialog(title,message,onConfirm){const d=document.getElementById('confirm-dialog');document.getElementById('confirm-dialog-title').textContent=title;document.getElementById('confirm-dialog-message').textContent=message;const b=document.getElementById('confirm-dialog-accept');b.onclick=()=>{d.close();onConfirm();};d.showModal();}
+function showConfirmDialog(title,message,onConfirm){const d=document.getElementById('confirm-dialog');document.getElementById('confirm-dialog-title').textContent=title;document.getElementById('confirm-dialog-message').textContent=message;const accept=document.getElementById('confirm-dialog-accept');const cancel=document.getElementById('confirm-dialog-cancel');accept.onclick=()=>{d.close();onConfirm();};cancel.onclick=()=>d.close();d.showModal();}
 </script>

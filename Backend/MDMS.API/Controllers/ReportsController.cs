@@ -268,8 +268,8 @@ public sealed class ReportsController(MdmsDbContext dbContext) : ControllerBase
         [FromQuery] string period = "month", [FromQuery] DateOnly? anchor = null, CancellationToken ct = default)
     {
         var selectedPeriod = period.ToLowerInvariant();
-        if (selectedPeriod is not ("week" or "month" or "year"))
-            return BadRequest(new { message = "Choose week, month, or year." });
+        if (selectedPeriod is not ("day" or "week" or "month" or "year"))
+            return BadRequest(new { message = "Choose day, week, month, or year." });
         var endDate = anchor ?? DateOnly.FromDateTime(DateTime.UtcNow);
         if (endDate > DateOnly.FromDateTime(DateTime.UtcNow))
             return BadRequest(new { message = "The anchor date cannot be in the future." });
@@ -278,14 +278,18 @@ public sealed class ReportsController(MdmsDbContext dbContext) : ControllerBase
         var bucketStarts = new List<DateOnly>();
         DateOnly startDate;
         DateOnly endExclusive;
-        if (selectedPeriod == "week")
+        if (selectedPeriod is "day" or "week")
         {
-            startDate = endDate.AddDays(-6);
+            var bucketSize = selectedPeriod == "day" ? 1 : 7;
+            var bucketCount = selectedPeriod == "day" ? 7 : 12;
+            startDate = endDate.AddDays(-(bucketSize * bucketCount - 1));
             endExclusive = endDate.AddDays(1);
-            for (var date = startDate; date <= endDate; date = date.AddDays(1))
+            for (var date = startDate; date <= endDate; date = date.AddDays(bucketSize))
             {
                 bucketStarts.Add(date);
-                labels.Add(date.ToString("dd MMM", CultureInfo.InvariantCulture));
+                labels.Add(selectedPeriod == "day"
+                    ? date.ToString("dd MMM", CultureInfo.InvariantCulture)
+                    : $"{date:dd MMM} – {date.AddDays(6):dd MMM}");
             }
         }
         else if (selectedPeriod == "month")
@@ -319,9 +323,12 @@ public sealed class ReportsController(MdmsDbContext dbContext) : ControllerBase
             .GroupBy(reading => new { reading.Meter.ZoneId, reading.ReadAtUtc.Year, reading.ReadAtUtc.Month, reading.ReadAtUtc.Day })
             .Select(group => new { group.Key.ZoneId, group.Key.Year, group.Key.Month, group.Key.Day, Kwh = group.Sum(reading => reading.ConsumptionKwh) })
             .ToListAsync(ct);
-        var series = zones.Select(zone => new ZoneComparisonSeries(zone.Name, bucketStarts.Select(bucket => rows
-            .Where(row => row.ZoneId == zone.Id && (selectedPeriod == "week"
-                ? row.Year == bucket.Year && row.Month == bucket.Month && row.Day == bucket.Day
+        var series = zones.Select(zone => new ZoneComparisonSeries(zone.Name, bucketStarts.Select((bucket, index) => rows
+            .Where(row => row.ZoneId == zone.Id && (selectedPeriod is "day" or "week"
+                ? new DateOnly(row.Year, row.Month, row.Day) >= bucket
+                    && new DateOnly(row.Year, row.Month, row.Day) < (index + 1 < bucketStarts.Count
+                        ? bucketStarts[index + 1]
+                        : endExclusive)
                 : row.Year == bucket.Year && row.Month == bucket.Month))
             .Sum(row => row.Kwh)).ToArray())).ToArray();
         return Ok(new ZoneComparisonResponse(labels, series));

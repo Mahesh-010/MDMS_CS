@@ -82,7 +82,10 @@
                 <td>@(user.Role switch { "EndUser" => "End-user", "ZoneAdmin" => "Zone Admin", "EnterpriseAdmin" => "Enterprise Admin", _ => user.Role })</td>
                 <td>@(zone?.Name ?? "—")</td>
                 <td>
-                    <form method="post" asp-page-handler="ToggleStatus" asp-route-id="@user.Id" asp-route-page="@Model.CurrentPage" asp-route-search="@Model.Search" asp-route-name="@Model.NameFilter" asp-route-email="@Model.EmailFilter" asp-route-role="@Model.RoleFilter" asp-route-status="@Model.StatusFilter" asp-route-zoneId="@Model.ZoneFilter" class="inline-action-form">
+                    <form method="post" asp-page-handler="ToggleStatus" asp-route-id="@user.Id" asp-route-page="@Model.CurrentPage" asp-route-search="@Model.Search" asp-route-name="@Model.NameFilter" asp-route-email="@Model.EmailFilter" asp-route-role="@Model.RoleFilter" asp-route-status="@Model.StatusFilter" asp-route-zoneId="@Model.ZoneFilter" class="inline-action-form"
+                          data-confirm="true"
+                          data-confirm-title="@(user.IsActive ? "Deactivate account?" : "Activate account?")"
+                          data-confirm-message="@(user.IsActive ? $"Deactivate {user.FullName}'s account?" : $"Activate {user.FullName}'s account?")">
                         <span class="status-badge @(user.IsActive ? "status-paid" : "status-due")">@(user.IsActive ? "Active" : "Inactive")</span>
                         <input type="hidden" name="isActive" value="@(!user.IsActive)" />
                         @if (string.Equals(Model.CurrentUserEmail, user.Email, StringComparison.OrdinalIgnoreCase))
@@ -91,7 +94,7 @@
                         }
                         else
                         {
-                            <button class="button button-secondary" type="submit">@(user.IsActive ? "Deactivate" : "Activate")</button>
+                            <button class="button button-secondary" type="submit" data-saving-label="Saving…">@(user.IsActive ? "Deactivate" : "Activate")</button>
                         }
                     </form>
                 </td>

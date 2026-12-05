@@ -21,6 +21,15 @@ else
 }
 @if (Model.SuccessNotice is not null) { <div class="success-banner" role="status">@Model.SuccessNotice</div> }
 @if (Model.PageError is not null && Model.ModelState.ErrorCount > 0) { <div class="field-error" role="alert">@Model.PageError</div> }
+<form method="post" asp-page-handler="BulkDeactivate" id="bulk-deactivate-form"
+      data-confirm="true"
+      data-confirm-title="Deactivate selected meters?"
+      data-confirm-message="This will deactivate all selected meters. Customers will no longer be able to submit readings for them.">
+    <input type="hidden" name="search" value="@Model.Search" />
+    <input type="hidden" name="status" value="@Model.Status" />
+    <input type="hidden" name="currentPage" value="@Model.CurrentPage" />
+    <button class="button button-outline" type="submit" data-saving-label="Deactivating…" disabled="@(Model.Meters.Count == 0)">Deactivate selected</button>
+</form>
 <section class="panel bills-panel">
     <div class="panel-heading"><div><h2>Zone meters</h2><p>@(Model.PageError is null ? $"{Model.TotalCount} meter records" : "Meter records unavailable")</p></div>
         <form method="get" class="filter-form">
@@ -39,23 +48,26 @@ else
     }
     else
     {
-        <div class="table-responsive"><table class="data-table"><thead><tr><th>METER ID</th><th>OWNER</th><th>STATUS</th><th>LAST READING</th><th>READ AT</th><th>ACTIONS</th></tr></thead><tbody>
+        <div class="table-responsive"><table class="data-table"><thead><tr><th><label class="visually-hidden" for="select-all-meters">Select meters</label><input id="select-all-meters" type="checkbox" data-select-all="meter-selection" aria-label="Select all eligible meters on this page" /></th><th>METER ID</th><th>OWNER</th><th>STATUS</th><th>LAST READING</th><th>READ AT</th><th>ACTIONS</th></tr></thead><tbody>
         @foreach (var meter in Model.Meters)
         {
             var lastReading = meter.LatestConsumptionKwh is decimal consumption ? $"{consumption:N1} kWh" : "—";
             var readAt = meter.LastReadAtUtc?.ToOffset(TimeSpan.FromMinutes(330)).ToString("dd MMM yyyy, HH:mm") ?? "No reading";
-            <tr><td><strong>@meter.SerialNumber</strong></td><td>@meter.OwnerName</td><td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", meter.Status)</td><td class="amount-cell">@lastReading</td><td>@readAt</td><td>
+            <tr><td><input type="checkbox" name="meterIds" value="@meter.Id" form="bulk-deactivate-form" data-selection="meter-selection" aria-label="Select @meter.SerialNumber for deactivation" disabled="@(meter.Status == "Deactivated")" /></td><td><strong>@meter.SerialNumber</strong></td><td>@meter.OwnerName</td><td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", meter.Status)</td><td class="amount-cell">@lastReading</td><td>@readAt</td><td>
                 <details class="action-menu"><summary aria-label="Actions for @meter.SerialNumber">•••</summary><div>
                     <a asp-page="/Zone/MeterDetails" asp-route-id="@meter.Id">View details</a>
                     <a asp-page="/Zone/Meters" asp-route-editId="@meter.Id" asp-fragment="edit-meter">Edit details</a>
-                    <form method="post" asp-page-handler="UpdateStatus" asp-route-id="@meter.Id">
+                    <form method="post" asp-page-handler="UpdateStatus" asp-route-id="@meter.Id"
+                          data-confirm="true"
+                          data-confirm-title="Change meter status?"
+                          data-confirm-message="Save the selected status for @meter.SerialNumber?">
                         <label class="visually-hidden" for="status-@meter.Id">Status for @meter.SerialNumber</label>
                         <select id="status-@meter.Id" name="status" class="select-control">
                             <option value="Active" selected="@(meter.Status == "Active")">Active</option>
                             <option value="Pending" selected="@(meter.Status == "Pending")">Pending</option>
                             <option value="Deactivated" selected="@(meter.Status == "Deactivated")">Deactivated</option>
                         </select>
-                        <button class="text-link" type="submit">Save status</button>
+                        <button class="text-link" type="submit" data-saving-label="Saving…">Save status</button>
                     </form>
                 </div></details>
             </td></tr>

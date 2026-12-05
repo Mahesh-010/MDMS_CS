@@ -3,6 +3,11 @@
     const themeToggle = document.getElementById("theme-toggle");
     const menuToggle = document.getElementById("menu-toggle");
     const sidebar = document.getElementById("app-sidebar");
+    document.querySelectorAll("dialog[data-auto-open='true']").forEach((dialog) => {
+        if (dialog instanceof HTMLDialogElement && !dialog.open) {
+            dialog.showModal();
+        }
+    });
     try {
         const savedTheme = localStorage.getItem("meterwise-theme");
         if (savedTheme === "light" || savedTheme === "dark") {
@@ -42,6 +47,7 @@
 
     menuToggle?.addEventListener("click", () => {
         sidebar?.classList.toggle("open");
+        menuToggle.setAttribute("aria-expanded", sidebar?.classList.contains("open") ? "true" : "false");
     });
 
     document.addEventListener("click", (event) => {
@@ -49,12 +55,54 @@
             && !sidebar.contains(event.target)
             && !menuToggle?.contains(event.target)) {
             sidebar.classList.remove("open");
+            menuToggle?.setAttribute("aria-expanded", "false");
         }
     });
 
     document.addEventListener("keydown", (event) => {
         if (event.key === "Escape") {
             sidebar?.classList.remove("open");
+            menuToggle?.setAttribute("aria-expanded", "false");
         }
+    });
+
+    document.querySelectorAll("[data-select-all]").forEach((selectAll) => {
+        selectAll.addEventListener("change", () => {
+            document.querySelectorAll(`[data-selection="${selectAll.dataset.selectAll}"]:not(:disabled)`)
+                .forEach((checkbox) => { checkbox.checked = selectAll.checked; });
+        });
+    });
+
+    document.addEventListener("submit", (event) => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement) || form.method.toLowerCase() !== "post") {
+            return;
+        }
+
+        if (form.dataset.confirm && form.dataset.confirmed !== "true") {
+            event.preventDefault();
+            window.showConfirmDialog(
+                form.dataset.confirmTitle || "Please confirm",
+                form.dataset.confirmMessage || "Continue with this change?",
+                () => {
+                    form.dataset.confirmed = "true";
+                    form.requestSubmit(form.querySelector("[type=submit]"));
+                });
+            return;
+        }
+
+        if (form.dataset.submitting === "true") {
+            event.preventDefault();
+            return;
+        }
+
+        form.dataset.submitting = "true";
+        form.querySelectorAll("[type=submit]").forEach((button) => {
+            button.disabled = true;
+            if (button.dataset.savingLabel) {
+                button.dataset.originalLabel = button.textContent;
+                button.textContent = button.dataset.savingLabel;
+            }
+        });
     });
 })();

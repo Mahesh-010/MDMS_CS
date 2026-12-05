@@ -62,9 +62,12 @@ else
                 <td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", customer.IsActive ? "Active" : "Deactivated")</td>
                 <td class="filter-form">
                     <a class="button button-outline table-button" asp-page="/Zone/Users" asp-route-userId="@customer.Id" asp-route-search="@Model.Search" asp-route-name="@Model.NameFilter" asp-route-email="@Model.EmailFilter" asp-route-status="@Model.StatusFilter" asp-route-page="@Model.CurrentPage" aria-label="View @customer.FullName and their meters">View details</a>
-                    <form method="post" asp-page-handler="UpdateStatus" asp-route-id="@customer.Id" asp-route-search="@Model.Search" asp-route-name="@Model.NameFilter" asp-route-email="@Model.EmailFilter" asp-route-status="@Model.StatusFilter" asp-route-page="@Model.CurrentPage">
+                    <form method="post" asp-page-handler="UpdateStatus" asp-route-id="@customer.Id" asp-route-search="@Model.Search" asp-route-name="@Model.NameFilter" asp-route-email="@Model.EmailFilter" asp-route-status="@Model.StatusFilter" asp-route-page="@Model.CurrentPage"
+                          data-confirm="true"
+                          data-confirm-title="@(customer.IsActive ? "Deactivate customer?" : "Activate customer?")"
+                          data-confirm-message="@(customer.IsActive ? $"Deactivate {customer.FullName}'s account?" : $"Activate {customer.FullName}'s account?")">
                         <input type="hidden" name="isActive" value="@(!customer.IsActive)" />
-                        <button class="button button-outline table-button" type="submit">@(customer.IsActive ? "Deactivate" : "Activate")</button>
+                        <button class="button button-outline table-button" type="submit" data-saving-label="Saving…">@(customer.IsActive ? "Deactivate" : "Activate")</button>
                     </form>
                 </td>
             </tr>
@@ -76,7 +79,7 @@ else
 @if (Model.SelectedCustomer is not null)
 {
     <section class="panel selected-customer">
-        <div class="panel-heading"><div><h2>@Model.SelectedCustomer.FullName</h2><p>@Model.SelectedCustomer.Id · @Model.SelectedCustomer.Email · @(Model.SelectedCustomer.IsActive ? "Active account" : "Deactivated account")</p></div><a class="text-link" asp-page="/Zone/Users" asp-route-search="@Model.Search" asp-route-name="@Model.NameFilter" asp-route-email="@Model.EmailFilter" asp-route-status="@Model.StatusFilter" asp-route-page="@Model.CurrentPage">Close</a></div>
+        <div class="panel-heading"><div><h2>@Model.SelectedCustomer.FullName</h2><p>@Model.SelectedCustomer.Id · @Model.SelectedCustomer.Email · @(Model.SelectedCustomer.IsActive ? "Active account" : "Deactivated account")</p></div><div class="d-flex gap-2"><a class="button button-outline" asp-page="/Zone/Users" asp-route-userId="@Model.SelectedCustomer.Id" asp-route-search="@Model.Search" asp-route-name="@Model.NameFilter" asp-route-email="@Model.EmailFilter" asp-route-status="@Model.StatusFilter" asp-route-page="@Model.CurrentPage" asp-route-edit="true">Edit details</a><a class="text-link" asp-page="/Zone/Users" asp-route-search="@Model.Search" asp-route-name="@Model.NameFilter" asp-route-email="@Model.EmailFilter" asp-route-status="@Model.StatusFilter" asp-route-page="@Model.CurrentPage">Close</a></div></div>
         <h3 class="subheading">Meters assigned to this customer</h3>
         @if (Model.CustomerMeters.Count == 0)
         {
@@ -93,4 +96,22 @@ else
             </tbody></table></div>
         }
     </section>
+    @if (Model.EditCustomerModalOpen)
+    {
+        var editForm = await Html.PartialAsync("/Pages/Shared/_CustomerEditForm.cshtml", new MDMS.Web.Models.CustomerEditFormViewModel(
+            Model.SelectedCustomer.Id,
+            Model.EditFullName,
+            Model.EditCustomerError,
+            Model.Search,
+            Model.NameFilter,
+            Model.EmailFilter,
+            Model.StatusFilter,
+            Model.CurrentPage));
+        @await Html.PartialAsync("/Pages/Shared/_Modal.cshtml", new MDMS.Web.Models.ModalViewModel(
+            "edit-customer-dialog",
+            "Edit customer",
+            "Update this customer's account name.",
+            editForm,
+            Open: true))
+    }
 }

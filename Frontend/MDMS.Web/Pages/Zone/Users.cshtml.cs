@@ -29,11 +29,14 @@ public sealed class UsersModel(
     public string ZoneName { get; private set; } = "assigned zone";
     public string? PageError { get; private set; }
     public string? SuccessNotice { get; private set; }
+    public bool EditCustomerModalOpen { get; private set; }
+    public string EditFullName { get; private set; } = "";
+    public string? EditCustomerError { get; private set; }
 
     [BindProperty]
     public CreateCustomerInput Input { get; set; } = new();
 
-    public async Task OnGetAsync(string? search, string? name, string? email, string? status, int page = 1, Guid? userId = null, string? notice = null, CancellationToken cancellationToken = default)
+    public async Task OnGetAsync(string? search, string? name, string? email, string? status, int page = 1, Guid? userId = null, string? notice = null, CancellationToken cancellationToken = default, bool edit = false)
     {
         Search = search?.Trim() ?? "";
         NameFilter = name?.Trim() ?? "";
@@ -44,6 +47,7 @@ public sealed class UsersModel(
         {
             "status" => "Customer account status updated.",
             "created" => "Customer account created. An account setup email has been queued.",
+            "updated" => "Customer details updated.",
             _ => null
         };
 
@@ -77,6 +81,8 @@ public sealed class UsersModel(
             TotalCount = customerPage.TotalCount;
             TotalPages = Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSize));
             SelectedCustomer = Customers.FirstOrDefault(customer => customer.Id == SelectedUserId);
+            EditCustomerModalOpen = edit && SelectedCustomer is not null;
+            EditFullName = SelectedCustomer?.FullName ?? "";
             CustomerMeters = SelectedCustomer is null
                 ? []
                 : meters.Where(meter => meter.OwnerId == SelectedCustomer.Id).OrderBy(meter => meter.SerialNumber).ToArray();
@@ -90,6 +96,60 @@ public sealed class UsersModel(
         {
             logger.LogError(exception, "The MDMS API returned invalid zone customer data.");
             PageError = "Customer records are temporarily unavailable.";
+        }
+    }
+
+    public async Task<IActionResult> OnPostUpdateCustomerAsync(
+        Guid id,
+        string? fullName,
+        string? search,
+        string? name,
+        string? email,
+        string? status,
+        int page,
+        CancellationToken cancellationToken)
+    {
+        EditFullName = fullName?.Trim() ?? "";
+        if (EditFullName.Length is < 2 or > 160)
+        {
+            EditCustomerError = "Enter a customer name between 2 and 160 characters.";
+            await OnGetAsync(search, name, email, status, page, id, cancellationToken: cancellationToken, edit: true);
+            EditFullName = fullName ?? "";
+            return Page();
+        }
+
+        try
+        {
+            using var client = CreateApiClient();
+            using var response = await client.PutAsJsonAsync(
+                $"api/zone-customers/{id}",
+                new { FullName = EditFullName },
+                cancellationToken);
+
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                return RedirectToPage("/Auth/Login");
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var error = await response.Content.ReadFromJsonAsync<ApiError>(cancellationToken);
+                EditCustomerError = error?.Message ?? error?.Detail ?? "Customer details could not be updated.";
+                await OnGetAsync(search, name, email, status, page, id, cancellationToken: cancellationToken, edit: true);
+                EditFullName = fullName ?? "";
+                return Page();
+            }
+
+            return RedirectToPage(new { search, name, email, status, page, userId = id, notice = "updated" });
+        }
+        catch (HttpRequestException exception)
+        {
+            logger.LogError(exception, "The MDMS API could not update zone customer {CustomerId}.", id);
+            EditCustomerError = "Customer details are temporarily unavailable.";
+            await OnGetAsync(search, name, email, status, page, id, cancellationToken: cancellationToken, edit: true);
+            EditFullName = fullName ?? "";
+            return Page();
         }
     }
 
