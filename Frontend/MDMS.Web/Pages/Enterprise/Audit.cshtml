@@ -4,33 +4,30 @@
     ViewData["Title"] = "Audit logs";
     ViewData["Section"] = "Audit logs";
 }
-<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ORGANISATION", "Audit logs", "Recent administrative actions recorded by the API."))</div>
-@if (Model.PageError is not null)
-{
-    <div class="demo-banner" role="alert">@Model.PageError</div>
-}
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ORGANISATION", "Audit logs", "Search and review administrative actions recorded by the API."))</div>
+@if (Model.PageError is not null) { <div class="demo-banner" role="alert">@Model.PageError</div> }
 <section class="panel bills-panel">
-    <div class="panel-heading"><div><h2>Recent activity</h2><p>Showing up to 50 latest events</p></div></div>
-    @if (Model.Entries.Count == 0)
-    {
-        @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No audit events yet", "Administrative actions will be recorded here."))
-    }
+    <div class="panel-heading"><div><h2>Activity</h2><p>@Model.TotalCount total events</p></div></div>
+    @if (Model.FilterError is not null) { <div class="demo-banner" role="alert">@Model.FilterError</div> }
+    <form method="get" class="filter-form table-filter-form">
+        <label>Search<input name="search" value="@Model.Search" placeholder="Any audit field" /></label>
+        <label>User<input name="user" value="@Model.UserFilter" placeholder="Name or email" /></label>
+        <label>Action<input name="action" value="@Model.ActionFilter" /></label>
+        <label>Resource<input name="resource" value="@Model.ResourceFilter" /></label>
+        <label>Status<input name="status" value="@Model.StatusFilter" /></label>
+        <label>From<input type="date" name="from" value="@Model.From?.ToString("yyyy-MM-dd")" /></label>
+        <label>To<input type="date" name="to" value="@Model.To?.ToString("yyyy-MM-dd")" /></label>
+        <input type="hidden" name="sortBy" value="@Model.SortBy"/><input type="hidden" name="sortDirection" value="@Model.SortDirection"/>
+        <button class="button button-outline" type="submit">Apply filters</button>
+        <a class="button button-secondary" href="@Model.ExportUrl("csv")">Export CSV</a>
+        <a class="button button-secondary" href="@Model.ExportUrl("pdf")">Export PDF</a>
+    </form>
+    @if (Model.Entries.Count == 0) { @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No audit events found", "Try another search term.")) }
     else
     {
-        <div class="table-responsive"><table class="data-table">
-            <thead><tr><th>TIME (UTC)</th><th>USER</th><th>ACTION</th><th>RESOURCE</th><th>RECORD ID</th></tr></thead>
-            <tbody>
-            @foreach (var entry in Model.Entries)
-            {
-                <tr>
-                    <td>@entry.OccurredAtUtc.ToString("dd MMM yyyy, HH:mm")</td>
-                    <td>@(entry.UserName ?? "System")</td>
-                    <td><strong>@entry.Action</strong></td>
-                    <td>@entry.EntityType</td>
-                    <td>@entry.EntityId</td>
-                </tr>
-            }
-            </tbody>
-        </table></div>
+        @await Html.PartialAsync("/Pages/Shared/_DataTable.cshtml", new MDMS.Web.Models.DataTableViewModel(
+            ["TIME (UTC)", "USER", "ACTION", "RESOURCE", "RECORD ID", "STATUS"],
+            Model.Entries.Select(entry => new MDMS.Web.Models.DataTableRow(entry.Action, [entry.OccurredAtUtc.ToString("dd MMM yyyy, HH:mm"), entry.UserName ?? "System", entry.Action, entry.EntityType, entry.EntityId, entry.Status])).ToArray()))
+        @await Html.PartialAsync("/Pages/Shared/_Pagination.cshtml", new MDMS.Web.Models.PaginationViewModel("/Enterprise/Audit", Model.CurrentPage, Model.TotalPages, Model.TotalCount, 50, "events", new Dictionary<string, string> { ["search"] = Model.Search, ["user"] = Model.UserFilter, ["action"] = Model.ActionFilter, ["resource"] = Model.ResourceFilter, ["status"] = Model.StatusFilter, ["from"] = Model.From?.ToString("yyyy-MM-dd") ?? "", ["to"] = Model.To?.ToString("yyyy-MM-dd") ?? "", ["sortBy"] = Model.SortBy, ["sortDirection"] = Model.SortDirection }))
     }
 </section>

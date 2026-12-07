@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
+using MDMS.Application.Abstractions;
 using MDMS.Application.Authentication;
 using MDMS.API.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -12,7 +13,8 @@ namespace MDMS.API.Controllers;
 [Route("api/auth")]
 public sealed class AuthController(
     IAuthService authentication,
-    IPasswordResetService passwordResetService) : ControllerBase
+    IPasswordResetService passwordResetService,
+    IUserRepository userRepository) : ControllerBase
 {
     [AllowAnonymous]
     [HttpPost("login")]
@@ -27,29 +29,28 @@ public sealed class AuthController(
             cancellationToken);
         if (result is null)
         {
-            return Unauthorized(new { message = "Email, password, or role is incorrect." });
+            return Unauthorized(new ProblemDetails
+            {
+                Title = "Authentication failed",
+                Detail = "Email, password, or role is incorrect, or account setup is still pending.",
+                Status = StatusCodes.Status401Unauthorized
+            });
         }
 
         return Ok(result);
     }
 
-    [AllowAnonymous]
-    [HttpPost("register")]
-    [ProducesResponseType<LoginResult>(StatusCodes.Status201Created)]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<LoginResult>> RegisterEndUser(
-        RegisterEndUserRequest request,
-        CancellationToken cancellationToken)
+    [Authorize]
+    [HttpPost("logout")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Logout(CancellationToken cancellationToken)
     {
-        var result = await authentication.RegisterEndUserAsync(
-            new RegisterEndUserCommand(request.FullName, request.Email, request.Password),
-            cancellationToken);
-        if (result is null)
+        if (Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
         {
-            return Conflict(new { message = "An account with that email already exists. Sign in instead." });
+            await authentication.LogoutAsync(userId, cancellationToken);
         }
 
-        return CreatedAtAction(nameof(GetCurrentUser), result);
+        return NoContent();
     }
 
     [AllowAnonymous]
@@ -73,34 +74,53 @@ public sealed class AuthController(
         ResetPasswordRequest request,
         CancellationToken cancellationToken)
     {
-        var reset = await passwordResetService.ResetAsync(
+        var outcome = await passwordResetService.ResetAsync(
             request.Email,
             request.Token,
             request.NewPassword,
             cancellationToken);
-        return reset
+        return outcome.Succeeded
             ? NoContent()
-            : BadRequest(new { message = "The password reset link is invalid or has expired. Request a new link." });
+            : BadRequest(new ProblemDetails
+            {
+                Title = "Password reset failed",
+                Detail = outcome.ErrorMessage ?? "The password reset link is invalid or has expired.",
+                Status = StatusCodes.Status400BadRequest
+            });
     }
 
     [Authorize]
     [HttpGet("me")]
-    public ActionResult<CurrentUserResponse> GetCurrentUser() =>
-        Ok(new CurrentUserResponse(
-            User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "",
-            User.Identity?.Name ?? "",
-            User.FindFirstValue(ClaimTypes.Email) ?? "",
-            User.FindFirstValue(ClaimTypes.Role) ?? ""));
+    [ProducesResponseType<CurrentUserResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<CurrentUserResponse>> GetCurrentUser(CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        {
+            return Unauthorized();
+        }
+
+        var user = await userRepository.FindByIdAsync(userId, cancellationToken);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        return Ok(new CurrentUserResponse(
+            user.Id.ToString(),
+            user.FullName,
+            user.Email,
+            user.Role.ToString(),
+            user.ZoneId,
+            user.Zone?.Name));
+    }
 }
 
-/// <summary>Requests a password reset for an email address.</summary>
 public sealed record ForgotPasswordRequest
 {
     [Required, EmailAddress, StringLength(320)]
     public string Email { get; init; } = "";
 }
 
-/// <summary>Applies a new password using a single-use reset token.</summary>
 public sealed record ResetPasswordRequest
 {
     [Required, EmailAddress, StringLength(320)]
@@ -125,18 +145,10 @@ public sealed record LoginRequest
     public string Role { get; init; } = "";
 }
 
-/// <summary>Information needed to register a public End-user account.</summary>
-public sealed record RegisterEndUserRequest
-{
-    [Required, StringLength(160, MinimumLength = 2)]
-    public string FullName { get; init; } = "";
-
-    [Required, EmailAddress, StringLength(320)]
-    public string Email { get; init; } = "";
-
-    [Required, StringLength(128, MinimumLength = 12)]
-    public string Password { get; init; } = "";
-}
-
-/// <summary>Identifies the authenticated account without exposing credentials.</summary>
-public sealed record CurrentUserResponse(string Id, string FullName, string Email, string Role);
+public sealed record CurrentUserResponse(
+    string Id,
+    string FullName,
+    string Email,
+    string Role,
+    Guid? ZoneId,
+    string? ZoneName);

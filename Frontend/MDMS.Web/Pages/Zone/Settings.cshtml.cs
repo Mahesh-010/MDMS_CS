@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using MDMS.Web.Models;
 
 namespace MDMS.Web.Pages.Zone;
 
@@ -114,8 +115,9 @@ public sealed class SettingsModel(
         try
         {
             using var client = CreateApiClient();
-            Zones = (await client.GetFromJsonAsync<List<ZoneEntry>>("api/zones", cancellationToken)
+            Zones = (await client.GetFromJsonAsync<PagedResponse<ZoneEntry>>("api/zones?pageSize=100", cancellationToken)
                     ?? throw new JsonException("The zone response was empty."))
+                .Items
                 .Where(zone => zone.IsActive)
                 .OrderBy(zone => zone.Name)
                 .ToArray();

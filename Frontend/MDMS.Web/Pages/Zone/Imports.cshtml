@@ -1,0 +1,48 @@
+@page "/zone/imports"
+@model MDMS.Web.Pages.Zone.ImportsModel
+@{
+    ViewData["Title"] = "CSV imports";
+    ViewData["Section"] = "Imports";
+    var metersTab = Model.Tab.Equals("meters", StringComparison.OrdinalIgnoreCase);
+}
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ZONE OPERATIONS", "CSV imports", "Validate customer and meter records before importing them into your assigned zone."))</div>
+@if (Model.PageError is not null) { <div class="alert alert-warning" role="alert">@Model.PageError</div> }
+@await Html.PartialAsync("/Pages/Shared/_Tabs.cshtml", new MDMS.Web.Models.TabsViewModel(
+    "Import types",
+    [
+        new("Customers", Url.Page("/Zone/Imports", new { tab = "customers" })!, !metersTab),
+        new("Meters", Url.Page("/Zone/Imports", new { tab = "meters" })!, metersTab)
+    ]))
+@if (!metersTab)
+{
+    @if (Model.Preview?.Committed == true) { <div class="alert alert-success" role="status">Imported @Model.Preview.ValidRows customer account(s). Account setup emails have been queued.</div> }
+    <section class="panel settings-panel">
+        <div class="panel-heading"><div><h2>Upload customer CSV</h2><p>Required columns: <code>FullName,Email</code>. Up to 1,000 rows and 2 MB.</p></div></div>
+        <form method="post" enctype="multipart/form-data" asp-page-handler="Preview" class="d-flex gap-2 align-items-end"><div><label for="customer-csv">CSV file</label><input class="form-control" id="customer-csv" type="file" asp-for="Upload" accept=".csv,text/csv" required /></div><button class="button button-primary" type="submit" data-saving-label="Validating…">Preview and validate</button></form>
+    </section>
+    @if (Model.Preview is not null)
+    {
+        <section class="panel recent-panel"><div class="panel-heading"><div><h2>Customer preview</h2><p>@Model.Preview.ValidRows valid · @Model.Preview.InvalidRows with errors · @Model.Preview.TotalRows total</p></div>
+        @if (Model.Preview.InvalidRows > 0 && Model.Preview.PreviewId is Guid customerErrorId) { <a class="button button-secondary" asp-page-handler="Errors" asp-route-previewId="@customerErrorId" asp-route-type="customers">Download error CSV</a> }</div>
+        <div class="table-responsive"><table class="data-table"><thead><tr><th>ROW</th><th>FULL NAME</th><th>EMAIL</th><th>VALIDATION</th></tr></thead><tbody>@foreach (var row in Model.Preview.Rows) { <tr><td>@row.RowNumber</td><td>@row.FullName</td><td>@row.Email</td><td>@(row.Errors.Count == 0 ? "Ready" : string.Join(" ", row.Errors))</td></tr> }</tbody></table></div>
+        @if (!Model.Preview.Committed && Model.Preview.InvalidRows == 0 && Model.Preview.PreviewId is not null) { <form method="post" enctype="multipart/form-data" asp-page-handler="Commit" class="d-flex gap-2 align-items-end mt-3" data-confirm="true" data-confirm-title="Commit customer import?" data-confirm-message="This will create the valid customer accounts in your assigned zone."><input type="hidden" asp-for="PreviewId"/><div><label for="customer-commit-csv">Select the same CSV again to confirm (all rows commit together)</label><input class="form-control" id="customer-commit-csv" type="file" asp-for="Upload" accept=".csv,text/csv" required/></div><button class="button button-primary" type="submit" data-saving-label="Importing…">Confirm and import</button></form> }
+        </section>
+    }
+}
+else
+{
+    @if (Model.MeterPreview?.Committed == true) { <div class="alert alert-success" role="status">Imported @Model.MeterPreview.ValidRows meter(s) into your zone.</div> }
+    <section class="panel settings-panel">
+        <div class="panel-heading"><div><h2>Upload meter CSV</h2><p>Required columns: <code>serialNumber,ownerEmail,address,tariffCategory,installedOn,status</code>. Up to 1,000 rows and 2 MB.</p></div><a class="button button-secondary" asp-page-handler="MeterTemplate">Download template</a></div>
+        <p>Allowed tariffs: Residential, Commercial, Industrial. Allowed statuses: Active, Pending, Deactivated. A zone column is optional; if present, it must match your assigned zone. The API always uses your token's zone.</p>
+        <form method="post" enctype="multipart/form-data" asp-page-handler="PreviewMeters" class="d-flex gap-2 align-items-end"><div><label for="meter-csv">CSV file</label><input class="form-control" id="meter-csv" type="file" asp-for="Upload" accept=".csv,text/csv" required /></div><button class="button button-primary" type="submit" data-saving-label="Validating…">Preview and validate</button></form>
+    </section>
+    @if (Model.MeterPreview is not null)
+    {
+        <section class="panel recent-panel"><div class="panel-heading"><div><h2>Meter preview</h2><p>@Model.MeterPreview.ValidRows valid · @Model.MeterPreview.InvalidRows with errors · @Model.MeterPreview.TotalRows total</p></div>
+        @if (Model.MeterPreview.InvalidRows > 0 && Model.MeterPreview.PreviewId is Guid meterErrorId) { <a class="button button-secondary" asp-page-handler="Errors" asp-route-previewId="@meterErrorId" asp-route-type="meters">Download error CSV</a> }</div>
+        <div class="table-responsive"><table class="data-table"><thead><tr><th>ROW</th><th>SERIAL</th><th>OWNER EMAIL</th><th>ADDRESS</th><th>TARIFF</th><th>INSTALLED</th><th>STATUS</th><th>ERRORS</th></tr></thead><tbody>@foreach (var row in Model.MeterPreview.Rows) { <tr><td>@row.RowNumber</td><td>@row.SerialNumber</td><td>@row.OwnerEmail</td><td>@row.Address</td><td>@row.TariffCategory</td><td>@row.InstalledOn</td><td>@row.Status</td><td>@(row.Errors.Count == 0 ? "Ready" : string.Join(" ", row.Errors))</td></tr> }</tbody></table></div>
+        @if (!Model.MeterPreview.Committed && Model.MeterPreview.InvalidRows == 0 && Model.MeterPreview.PreviewId is not null) { <div class="demo-banner mt-3">Import policy: all-or-nothing. The API revalidates every row inside a serializable transaction; if any row is invalid, no meters are saved.</div><form method="post" enctype="multipart/form-data" asp-page-handler="CommitMeters" class="d-flex gap-2 align-items-end mt-3" data-confirm="true" data-confirm-title="Commit meter import?" data-confirm-message="This will import all valid meters into your assigned zone."><input type="hidden" asp-for="PreviewId"/><input type="hidden" name="Tab" value="meters"/><div><label for="meter-commit-csv">Select the same CSV again to confirm</label><input class="form-control" id="meter-commit-csv" type="file" asp-for="Upload" accept=".csv,text/csv" required/></div><button class="button button-primary" type="submit" data-saving-label="Importing…">Confirm and import all rows</button></form> }
+        </section>
+    }
+}

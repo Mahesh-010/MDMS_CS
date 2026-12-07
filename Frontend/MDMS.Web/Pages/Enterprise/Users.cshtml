@@ -4,7 +4,7 @@
     ViewData["Title"] = "User management";
     ViewData["Section"] = "User management";
 }
-<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ORGANISATION", "User management", "Provision End-user and Zone Admin accounts."))</div>
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ORGANISATION", "User management", "Provision Zone Admin accounts and manage users."))</div>
 
 @if (Model.PageError is not null)
 {
@@ -13,7 +13,7 @@
 
 <section class="panel">
     <div class="panel-heading">
-        <div><h2>Create account</h2><p>Passwords must be at least 12 characters.</p></div>
+        <div><h2>Provision Zone Admin</h2><p>The administrator will receive a secure link to set their password.</p></div>
     </div>
     <form method="post" asp-page-handler="Create" class="form-grid">
         <div asp-validation-summary="All" class="validation-summary" role="alert"></div>
@@ -25,19 +25,9 @@
             <input asp-for="Input.Email" class="form-control" type="email" autocomplete="email" />
         </label>
         <span asp-validation-for="Input.Email" class="field-validation"></span>
-        <label asp-for="Input.Password">Temporary password
-            <input asp-for="Input.Password" class="form-control" type="password" autocomplete="new-password" />
-        </label>
-        <span asp-validation-for="Input.Password" class="field-validation"></span>
-        <label asp-for="Input.Role">Account type
-            <select asp-for="Input.Role" class="form-control">
-                <option value="EndUser">End-user</option>
-                <option value="ZoneAdmin">Zone Admin</option>
-            </select>
-        </label>
         <label asp-for="Input.ZoneId">Zone
             <select asp-for="Input.ZoneId" class="form-control">
-                <option value="">No zone assignment</option>
+                <option value="">Choose an active zone</option>
                 @foreach (var zone in Model.Zones)
                 {
                     <option value="@zone.Id">@zone.Name (@zone.City)</option>
@@ -45,7 +35,7 @@
             </select>
         </label>
         <span asp-validation-for="Input.ZoneId" class="field-validation"></span>
-        <button class="button button-primary" type="submit">Create account</button>
+        <button class="button button-primary" type="submit">Provision Zone Admin</button>
     </form>
 </section>
 
@@ -58,7 +48,7 @@
         <label asp-for="PasswordReset.UserId">Zone Admin account
             <select asp-for="PasswordReset.UserId" class="form-control">
                 <option value="">Choose an account</option>
-                @foreach (var zoneAdmin in Model.Users.Where(user => user.Role == "ZoneAdmin").OrderBy(user => user.FullName))
+                @foreach (var zoneAdmin in Model.ZoneAdmins.OrderBy(user => user.FullName))
                 {
                     <option value="@zoneAdmin.Id">@zoneAdmin.FullName (@zoneAdmin.Email)</option>
                 }
@@ -74,7 +64,8 @@
 </section>
 
 <section class="panel bills-panel">
-    <div class="panel-heading"><div><h2>Accounts</h2><p>@Model.Users.Count accounts</p></div></div>
+    <div class="panel-heading"><div><h2>Accounts</h2><p>@Model.TotalCount matching accounts</p></div></div>
+    <form method="get" class="filter-form table-filter-form"><label>Search<input name="search" value="@Model.Search" placeholder="Any field"/></label><label>Name<input name="name" value="@Model.NameFilter"/></label><label>Email<input name="email" value="@Model.EmailFilter" type="email"/></label><label>Role<select name="role" class="select-control"><option value="">All roles</option><option value="ZoneAdmin" selected="@(Model.RoleFilter == "ZoneAdmin")">Zone Admin</option><option value="EndUser" selected="@(Model.RoleFilter == "EndUser")">End-user</option><option value="EnterpriseAdmin" selected="@(Model.RoleFilter == "EnterpriseAdmin")">Enterprise Admin</option></select></label><label>Zone<select name="zoneId" class="select-control"><option value="">All zones</option>@foreach (var zone in Model.Zones) { <option value="@zone.Id" selected="@(Model.ZoneFilter == zone.Id)">@zone.Name</option> }</select></label><label>Status<select name="status" class="select-control"><option value="">All statuses</option><option value="active" selected="@(Model.StatusFilter == "active")">Active</option><option value="inactive" selected="@(Model.StatusFilter == "inactive")">Inactive</option></select></label><button class="button button-outline" type="submit">Apply filters</button></form>
     @if (Model.Users.Count == 0)
     {
         @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No accounts found", "Accounts will appear here after they are provisioned."))
@@ -91,7 +82,10 @@
                 <td>@(user.Role switch { "EndUser" => "End-user", "ZoneAdmin" => "Zone Admin", "EnterpriseAdmin" => "Enterprise Admin", _ => user.Role })</td>
                 <td>@(zone?.Name ?? "—")</td>
                 <td>
-                    <form method="post" asp-page-handler="ToggleStatus" asp-route-id="@user.Id" class="inline-action-form">
+                    <form method="post" asp-page-handler="ToggleStatus" asp-route-id="@user.Id" asp-route-page="@Model.CurrentPage" asp-route-search="@Model.Search" asp-route-name="@Model.NameFilter" asp-route-email="@Model.EmailFilter" asp-route-role="@Model.RoleFilter" asp-route-status="@Model.StatusFilter" asp-route-zoneId="@Model.ZoneFilter" class="inline-action-form"
+                          data-confirm="true"
+                          data-confirm-title="@(user.IsActive ? "Deactivate account?" : "Activate account?")"
+                          data-confirm-message="@(user.IsActive ? $"Deactivate {user.FullName}'s account?" : $"Activate {user.FullName}'s account?")">
                         <span class="status-badge @(user.IsActive ? "status-paid" : "status-due")">@(user.IsActive ? "Active" : "Inactive")</span>
                         <input type="hidden" name="isActive" value="@(!user.IsActive)" />
                         @if (string.Equals(Model.CurrentUserEmail, user.Email, StringComparison.OrdinalIgnoreCase))
@@ -100,7 +94,7 @@
                         }
                         else
                         {
-                            <button class="button button-secondary" type="submit">@(user.IsActive ? "Deactivate" : "Activate")</button>
+                            <button class="button button-secondary" type="submit" data-saving-label="Saving…">@(user.IsActive ? "Deactivate" : "Activate")</button>
                         }
                     </form>
                 </td>
@@ -108,4 +102,5 @@
         }
         </tbody></table></div>
     }
+    @await Html.PartialAsync("/Pages/Shared/_Pagination.cshtml", new MDMS.Web.Models.PaginationViewModel("/Enterprise/Users", Model.CurrentPage, Model.TotalPages, Model.TotalCount, 25, "accounts", new Dictionary<string, string> { ["search"] = Model.Search, ["name"] = Model.NameFilter, ["email"] = Model.EmailFilter, ["role"] = Model.RoleFilter, ["status"] = Model.StatusFilter, ["zoneId"] = Model.ZoneFilter?.ToString() ?? "" }))
 </section>

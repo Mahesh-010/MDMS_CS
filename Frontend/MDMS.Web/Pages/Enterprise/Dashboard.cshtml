@@ -17,20 +17,21 @@
 </section>
 <section class="panel consumption-panel">
     <div class="panel-heading">
-        <div><h2>Total organization usage</h2><p>Monthly consumption from all recorded meter readings</p></div>
-        <form method="get">
-            <label class="visually-hidden" for="enterprise-usage-range">Usage range</label>
-            <select class="select-control" id="enterprise-usage-range" name="months" onchange="this.form.submit()">
-                <option value="12" selected="@(Model.Months == 12)">Last 12 months</option>
-                <option value="6" selected="@(Model.Months == 6)">Last 6 months</option>
-            </select>
-        </form>
+        <div><h2>Total organization usage</h2><p>Consumption from all recorded meter readings, grouped by @Model.Period</p></div>
+        @await Html.PartialAsync("/Pages/Shared/_Tabs.cshtml", new MDMS.Web.Models.TabsViewModel(
+            "Organization chart period",
+            [
+                new("Day", Url.Page("/Enterprise/Dashboard", new { period = "day" })!, Model.Period == "day"),
+                new("Week", Url.Page("/Enterprise/Dashboard", new { period = "week" })!, Model.Period == "week"),
+                new("Month", Url.Page("/Enterprise/Dashboard", new { period = "month" })!, Model.Period == "month"),
+                new("Year", Url.Page("/Enterprise/Dashboard", new { period = "year" })!, Model.Period == "year")
+            ]))
     </div>
     <div class="chart-summary"><strong>@Model.TotalUsage.ToString("N1") <span>kWh</span></strong><span class="positive-pill">Recorded usage</span></div>
-    <div class="chart-wrap" role="img" aria-label="Organization total monthly energy usage for the last @Model.Months months">
+    <div class="chart-wrap" role="img" aria-label="Organization energy usage grouped by @Model.Period">
         <div class="chart-y-labels">
             @{
-                var chartMaximum = Model.Usage.Count == 0 ? 0m : Model.Usage.Max(item => item.ConsumptionKwh);
+                var chartMaximum = Model.Usage.Count == 0 ? 0m : Model.Usage.Max(item => item.CurrentKwh);
             }
             <span>@chartMaximum.ToString("N0")</span>
             <span>@((chartMaximum * .75m).ToString("N0"))</span>
@@ -45,8 +46,35 @@
             }
         </svg>
     </div>
-    <div class="chart-months">@foreach (var item in Model.Usage) { <span>@item.Month.ToString("MMM")</span> }</div>
+    <div class="chart-months">@foreach (var item in Model.Usage) { <span>@item.Period</span> }</div>
 </section>
+<div class="content-grid">
+    <section class="panel">
+        <div class="panel-heading"><div><h2>Average consumption by zone</h2><p>Average kWh per @Model.Period bucket for active zones.</p></div></div>
+        @if (Model.AverageZoneUsage.Count == 0)
+        {
+            @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No zone usage data", "Recorded meter readings will appear here."))
+        }
+        else
+        {
+            <div style="height:300px"><canvas id="zone-average-chart" aria-label="Average consumption per zone"></canvas></div>
+        }
+    </section>
+    <section class="panel">
+        <div class="panel-heading"><div><h2>Critical alerts</h2><p>Latest open and investigating incidents</p></div><a class="text-link" asp-page="/Enterprise/Alerts">View all</a></div>
+        @if (Model.CriticalAlerts.Count == 0)
+        {
+            @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No critical alerts", "There are no open critical alerts."))
+        }
+        else
+        {
+            @foreach (var alert in Model.CriticalAlerts)
+            {
+                <div class="alert-summary"><span class="alert-indicator critical"></span><div><strong>@alert.Title</strong><small>@(alert.ZoneName ?? "Unknown zone") · @(alert.MeterSerialNumber ?? "Zone alert") · @alert.Status</small></div></div>
+            }
+        }
+    </section>
+</div>
 <section class="panel">
     <div class="panel-heading">
         <div><h2>Enterprise workspace</h2><p>Live organization data from the MDMS database.</p></div>
@@ -61,3 +89,17 @@
         <a class="panel-link" asp-page="/Enterprise/Settings"><strong>Settings</strong><span>Account and regional settings →</span></a>
     </div>
 </section>
+@section Scripts {
+    @if (Model.AverageZoneUsage.Count > 0)
+    {
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+        <script>
+            const zoneAverage = @Html.Raw(Model.AverageZoneChartJson);
+            new Chart(document.getElementById('zone-average-chart'), {
+                type: 'bar',
+                data: { labels: zoneAverage.labels, datasets: [{ label: 'Average kWh per @Model.Period bucket', data: zoneAverage.values, backgroundColor: '#6d5ce8', borderRadius: 6 }] },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, title: { display: true, text: 'kWh' } } } }
+            });
+        </script>
+    }
+}

@@ -15,7 +15,6 @@ public sealed class DashboardModel(
     public string ZoneName { get; private set; } = "Assigned zone";
     public string? PageError { get; private set; }
     public bool DataLoaded { get; private set; }
-    public int Days => Range == "month" ? 30 : 7;
     public int MeterCount { get; private set; }
     public int ActiveMeterCount { get; private set; }
     public int PendingAlertCount { get; private set; }
@@ -39,7 +38,13 @@ public sealed class DashboardModel(
 
     public string CurrentPoints => BuildPoints(item => item.CurrentKwh);
     public string PreviousPoints => BuildPoints(item => item.PreviousKwh);
-    public string PeriodLabel => Range == "month" ? "Last 30 days" : "Last 7 days";
+    public string PeriodLabel => Range switch
+    {
+        "day" => "Daily buckets",
+        "week" => "Weekly buckets",
+        "month" => "Monthly buckets",
+        _ => "Yearly bucket"
+    };
 
     public string ChangeDescription
     {
@@ -57,15 +62,18 @@ public sealed class DashboardModel(
 
     public async Task OnGetAsync(string? range, CancellationToken cancellationToken)
     {
-        Range = range == "month" ? "month" : "week";
+        Range = range is "day" or "week" or "month" or "year" ? range : "week";
 
         var meters = await GetApiAsync<List<MeterEntry>>("api/meters", cancellationToken);
-        var alerts = await GetApiAsync<List<AlertEntry>>("api/alerts", cancellationToken);
+        var openAlerts = await GetApiAsync<MDMS.Web.Models.PagedResponse<AlertEntry>>("api/alerts?status=Open&pageSize=3", cancellationToken);
+        var investigatingAlerts = await GetApiAsync<MDMS.Web.Models.PagedResponse<AlertEntry>>("api/alerts?status=Investigating&pageSize=3", cancellationToken);
+        var criticalOpen = await GetApiAsync<MDMS.Web.Models.PagedResponse<AlertEntry>>("api/alerts?status=Open&severity=Critical&pageSize=1", cancellationToken);
+        var criticalInvestigating = await GetApiAsync<MDMS.Web.Models.PagedResponse<AlertEntry>>("api/alerts?status=Investigating&severity=Critical&pageSize=1", cancellationToken);
         var usage = await GetApiAsync<List<UsageTrendPoint>>(
-            $"api/reports/trend?days={Days}",
+            $"api/reports/trend?period={Range}",
             cancellationToken);
 
-        if (meters is null || alerts is null || usage is null)
+        if (meters is null || openAlerts is null || investigatingAlerts is null || criticalOpen is null || criticalInvestigating is null || usage is null)
         {
             return;
         }
@@ -80,12 +88,9 @@ public sealed class DashboardModel(
             _ => "all service zones"
         };
 
-        var pendingAlerts = alerts
-            .Where(alert => alert.Status != "Resolved")
-            .ToArray();
-        PendingAlertCount = pendingAlerts.Length;
-        CriticalAlertCount = pendingAlerts.Count(alert => alert.Severity == "Critical");
-        RecentAlerts = pendingAlerts.Take(3).ToArray();
+        PendingAlertCount = openAlerts.TotalCount + investigatingAlerts.TotalCount;
+        CriticalAlertCount = criticalOpen.TotalCount + criticalInvestigating.TotalCount;
+        RecentAlerts = openAlerts.Items.Concat(investigatingAlerts.Items).OrderByDescending(alert => alert.CreatedAtUtc).Take(3).ToArray();
         Usage = usage;
         DataLoaded = true;
     }
@@ -166,7 +171,9 @@ public sealed class DashboardModel(
         string Title,
         string Severity,
         string Status,
-        DateTimeOffset CreatedAtUtc);
+        DateTimeOffset CreatedAtUtc,
+        Guid? ZoneId,
+        string? ZoneName);
 
     public sealed record UsageTrendPoint(
         string Period,

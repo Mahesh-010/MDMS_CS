@@ -1,6 +1,5 @@
 using System.Text.Encodings.Web;
 using System.Threading.Channels;
-using MailKit;
 using MailKit.Security;
 using Microsoft.Extensions.Options;
 using MimeKit;
@@ -10,31 +9,49 @@ namespace MDMS.API.Services;
 public interface IEmailSender
 {
     ValueTask EnqueuePasswordResetAsync(string email, string resetUrl, CancellationToken cancellationToken);
+    ValueTask EnqueueAccountSetupAsync(string email, string fullName, string setupUrl, CancellationToken cancellationToken);
 }
 
 public sealed class PasswordResetEmailQueue : IEmailSender
 {
-    private readonly Channel<PasswordResetEmail> _channel = Channel.CreateUnbounded<PasswordResetEmail>(
+    private readonly Channel<QueuedEmailMessage> _channel = Channel.CreateUnbounded<QueuedEmailMessage>(
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
 
     public ValueTask EnqueuePasswordResetAsync(
         string email,
         string resetUrl,
         CancellationToken cancellationToken) =>
-        _channel.Writer.WriteAsync(new PasswordResetEmail(email, resetUrl), cancellationToken);
+        _channel.Writer.WriteAsync(
+            new QueuedEmailMessage(EmailKind.PasswordReset, email, "", resetUrl),
+            cancellationToken);
 
-    public IAsyncEnumerable<PasswordResetEmail> ReadAllAsync(CancellationToken cancellationToken) =>
+    public ValueTask EnqueueAccountSetupAsync(
+        string email,
+        string fullName,
+        string setupUrl,
+        CancellationToken cancellationToken) =>
+        _channel.Writer.WriteAsync(
+            new QueuedEmailMessage(EmailKind.AccountSetup, email, fullName, setupUrl),
+            cancellationToken);
+
+    public IAsyncEnumerable<QueuedEmailMessage> ReadAllAsync(CancellationToken cancellationToken) =>
         _channel.Reader.ReadAllAsync(cancellationToken);
 }
 
-public sealed record PasswordResetEmail(string Recipient, string ResetUrl);
+public enum EmailKind
+{
+    PasswordReset,
+    AccountSetup
+}
+
+public sealed record QueuedEmailMessage(EmailKind Kind, string Recipient, string FullName, string ActionUrl);
 
 public sealed class SmtpEmailSender(IOptions<SmtpEmailOptions> options)
 {
     private readonly SmtpEmailOptions _options = options.Value;
 
-    public async Task SendPasswordResetAsync(
-        PasswordResetEmail email,
+    public async Task SendAsync(
+        QueuedEmailMessage email,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(_options.Host)
@@ -43,7 +60,7 @@ public sealed class SmtpEmailSender(IOptions<SmtpEmailOptions> options)
             || string.IsNullOrWhiteSpace(_options.FromName))
         {
             throw new InvalidOperationException(
-                "Configure Smtp:Host, Smtp:Port, Smtp:FromEmail, and Smtp:FromName before sending password reset emails.");
+                "Configure Smtp:Host, Smtp:Port, Smtp:FromEmail, and Smtp:FromName before sending emails.");
         }
 
         if (!string.IsNullOrWhiteSpace(_options.Username) && string.IsNullOrWhiteSpace(_options.Password))
@@ -54,13 +71,27 @@ public sealed class SmtpEmailSender(IOptions<SmtpEmailOptions> options)
         var message = new MimeMessage();
         message.From.Add(new MailboxAddress(_options.FromName, _options.FromEmail));
         message.To.Add(MailboxAddress.Parse(email.Recipient));
-        message.Subject = "Reset your Meterwise password";
-        var encodedUrl = HtmlEncoder.Default.Encode(email.ResetUrl);
-        message.Body = new BodyBuilder
+        var encodedUrl = HtmlEncoder.Default.Encode(email.ActionUrl);
+
+        if (email.Kind == EmailKind.AccountSetup)
         {
-            TextBody = $"Use this link within 30 minutes to reset your password:\n{email.ResetUrl}\n\nIf you did not request this, you can ignore this email.",
-            HtmlBody = $"<p>Use this link within 30 minutes to reset your password:</p><p><a href=\"{encodedUrl}\">Reset your password</a></p><p>If you did not request this, you can ignore this email.</p>"
-        }.ToMessageBody();
+            var encodedName = HtmlEncoder.Default.Encode(string.IsNullOrWhiteSpace(email.FullName) ? "there" : email.FullName);
+            message.Subject = "Set up your Meterwise account";
+            message.Body = new BodyBuilder
+            {
+                TextBody = $"Hello {email.FullName},\n\nAn administrator has created your Meterwise account. Use this link within 48 hours to set your password and activate sign-in:\n{email.ActionUrl}\n",
+                HtmlBody = $"<p>Hello {encodedName},</p><p>An administrator has created your Meterwise account. Use this link within 48 hours to set your password and activate sign-in:</p><p><a href=\"{encodedUrl}\">Set up your account</a></p>"
+            }.ToMessageBody();
+        }
+        else
+        {
+            message.Subject = "Reset your Meterwise password";
+            message.Body = new BodyBuilder
+            {
+                TextBody = $"Use this link within 30 minutes to reset your password:\n{email.ActionUrl}\n\nIf you did not request this, you can ignore this email.",
+                HtmlBody = $"<p>Use this link within 30 minutes to reset your password:</p><p><a href=\"{encodedUrl}\">Reset your password</a></p><p>If you did not request this, you can ignore this email.</p>"
+            }.ToMessageBody();
+        }
 
         using var client = new MailKit.Net.Smtp.SmtpClient();
         var secureSocketOptions = _options.UseSsl
@@ -72,7 +103,7 @@ public sealed class SmtpEmailSender(IOptions<SmtpEmailOptions> options)
             await client.AuthenticateAsync(_options.Username, _options.Password, cancellationToken);
         }
 
-        await client.SendAsync(message, cancellationToken);
+        await MailKit.IMailTransportExtensions.SendAsync(client, message, cancellationToken);
         await client.DisconnectAsync(true, cancellationToken);
     }
 }
@@ -88,7 +119,7 @@ public sealed class PasswordResetEmailWorker(
         {
             try
             {
-                await emailSender.SendPasswordResetAsync(email, stoppingToken);
+                await emailSender.SendAsync(email, stoppingToken);
             }
             catch (Exception exception) when (
                 exception is MailKit.CommandException
@@ -102,7 +133,7 @@ public sealed class PasswordResetEmailWorker(
                 or TimeoutException
                 or InvalidOperationException)
             {
-                logger.LogError(exception, "Password reset email delivery failed.");
+                logger.LogError(exception, "Email delivery failed for kind {Kind}.", email.Kind);
             }
         }
     }

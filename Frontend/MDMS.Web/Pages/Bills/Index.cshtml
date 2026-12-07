@@ -5,28 +5,46 @@
     ViewData["Section"] = "Bills & payments";
 }
 <div class="page-heading">
-    @await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ACCOUNT", "Bills & payments", "Review your statements and keep track of payments."))
+    @await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ACCOUNT", "Bills & payments", "Review your statements and payment history."))
 </div>
-<div class="demo-banner"><span aria-hidden="true">ⓘ</span> Preview data — bill history will be loaded from your account when API integration is connected.</div>
-<div class="stat-grid compact-stats">
-    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Last 12 months", "₹26,563.00", "12 statements", "₹", "icon-violet", "Rolling year"))
-    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Paid", "₹24,103.00", "11 payments", "✓", "icon-green", "Last 12 months"))
-    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Outstanding", "₹2,460.00", "Due 10 Dec", "!", "icon-amber", "Amount outstanding"))
-</div>
+@if (Model.PageError is not null) { <div class="demo-banner" role="alert">@Model.PageError</div> }
 <section class="panel bills-panel">
-    <div class="panel-heading"><div><h2>Statement history</h2><p>All your bills in one place</p></div><form method="get" class="filter-form"><label class="visually-hidden" for="status-filter">Filter by status</label><select class="select-control" id="status-filter" name="status" onchange="this.form.submit()"><option value="All" selected="@(Model.Status == "All")">All statuses</option><option value="Paid" selected="@(Model.Status == "Paid")">Paid</option><option value="Due" selected="@(Model.Status == "Due")">Due</option><option value="Overdue" selected="@(Model.Status == "Overdue")">Overdue</option></select></form></div>
+    <div class="panel-heading">
+        <div><h2>Statement history</h2><p>@Model.TotalCount bill(s) in your account</p></div>
+        <form method="get" class="filter-form">
+            <label>Search<input name="search" value="@Model.Search" placeholder="Meter, customer, or zone"/></label>
+            <label class="visually-hidden" for="status-filter">Filter by status</label>
+            <select class="select-control" id="status-filter" name="status">
+                <option value="All" selected="@(Model.Status == "All")">All statuses</option>
+                <option value="Pending" selected="@(Model.Status == "Pending")">Pending</option>
+                <option value="Paid" selected="@(Model.Status == "Paid")">Paid</option>
+                <option value="Overdue" selected="@(Model.Status == "Overdue")">Overdue</option>
+            </select>
+            <label class="visually-hidden" for="bill-sort">Sort bills</label><select class="select-control" id="bill-sort" name="sortBy"><option value="periodEnd" selected="@(Model.SortBy == "periodEnd")">Billing period</option><option value="dueDate" selected="@(Model.SortBy == "dueDate")">Due date</option><option value="amount" selected="@(Model.SortBy == "amount")">Amount</option><option value="status" selected="@(Model.SortBy == "status")">Status</option><option value="customer" selected="@(Model.SortBy == "customer")">Customer</option><option value="zone" selected="@(Model.SortBy == "zone")">Zone</option></select>
+            <label class="visually-hidden" for="bill-sort-direction">Sort direction</label><select class="select-control" id="bill-sort-direction" name="sortDirection"><option value="desc" selected="@(Model.SortDirection == "desc")">Descending</option><option value="asc" selected="@(Model.SortDirection == "asc")">Ascending</option></select>
+            <input type="hidden" name="page" value="1" />
+            <button class="button button-outline" type="submit">Apply</button>
+        </form>
+    </div>
     @if (Model.Bills.Count == 0)
     {
-        @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No bills found", "Try changing the status filter to see other statements."))
+        @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No bills found", "Your statements will appear here when available."))
     }
     else
     {
-        <div class="table-responsive"><table class="data-table"><thead><tr><th>INVOICE</th><th>BILLING PERIOD</th><th>ISSUED</th><th>DUE DATE</th><th>AMOUNT</th><th>STATUS</th><th></th></tr></thead><tbody>
-        @foreach (var bill in Model.Bills)
-        {
-            <tr><td><strong>@bill.Number</strong></td><td>@bill.Period</td><td>@bill.Issued.ToString("dd MMM yyyy")</td><td>@bill.Due.ToString("dd MMM yyyy")</td><td class="amount-cell">₹@bill.Amount.ToString("N2")</td><td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", bill.Status)</td><td><a class="row-action" asp-page="/Bills/Details" asp-route-id="@bill.Number" aria-label="View @bill.Number">↗</a></td></tr>
-        }
-        </tbody></table></div>
-        @await Html.PartialAsync("/Pages/Shared/_Pagination.cshtml", new PaginationViewModel("/Bills/Index", Model.Status, Model.CurrentPage, Model.TotalPages, Model.TotalCount, 5))
+        <div class="table-responsive"><table class="data-table">
+            <thead><tr><th>INVOICE</th><th>BILLING PERIOD</th><th>ISSUED</th><th>DUE DATE</th><th>AMOUNT</th><th>STATUS</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var bill in Model.Bills)
+            {
+                <tr>
+                    <td><strong>@bill.Number</strong></td><td>@bill.Period</td><td>@bill.Issued.ToString("dd MMM yyyy")</td><td>@bill.Due.ToString("dd MMM yyyy")</td>
+                    <td class="amount-cell">₹@bill.Amount.ToString("N2")</td><td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", bill.Status)</td>
+                    <td><a class="row-action" asp-page="/Bills/Details" asp-route-id="@bill.Id" aria-label="View @bill.Number">↗</a></td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+        @await Html.PartialAsync("/Pages/Shared/_Pagination.cshtml", new PaginationViewModel("/Bills/Index", Model.CurrentPage, Model.TotalPages, Model.TotalCount, Model.PageSizeValue, "bills", new Dictionary<string, string> { ["status"] = Model.Status == "All" ? "" : Model.Status, ["search"] = Model.Search, ["sortBy"] = Model.SortBy, ["sortDirection"] = Model.SortDirection }))
     }
 </section>

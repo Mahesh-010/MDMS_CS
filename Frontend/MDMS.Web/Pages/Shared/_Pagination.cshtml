@@ -1,9 +1,9 @@
 @model PaginationViewModel
 <nav class="pagination-bar" aria-label="Pages">
-    <span>Showing @(((Model.CurrentPage - 1) * Model.PageSize) + 1)–@(((Model.CurrentPage - 1) * Model.PageSize) + Math.Min(Model.PageSize, Model.TotalCount - ((Model.CurrentPage - 1) * Model.PageSize))) of @Model.TotalCount statements</span>
+    <span>@(Model.TotalCount == 0 ? $"No {Model.ItemName}" : $"Showing {((Model.CurrentPage - 1) * Model.PageSize) + 1}–{((Model.CurrentPage - 1) * Model.PageSize) + Math.Min(Model.PageSize, Model.TotalCount - ((Model.CurrentPage - 1) * Model.PageSize))} of {Model.TotalCount} {Model.ItemName}")</span>
     <div class="pagination-controls">
-        <a class="page-button @(Model.CurrentPage == 1 ? "disabled" : "")" asp-page="@Model.PagePath" asp-route-status="@Model.Status" asp-route-currentPage="@(Model.CurrentPage - 1)" aria-label="Previous page">‹</a>
+        <a class="page-button @(Model.CurrentPage == 1 ? "disabled" : "")" asp-page="@Model.PagePath" asp-all-route-data="@Model.RouteValues(Math.Max(1, Model.CurrentPage - 1))" aria-label="Previous page">‹</a>
         <span class="page-number">@Model.CurrentPage</span>
-        <a class="page-button @(Model.CurrentPage == Model.TotalPages ? "disabled" : "")" asp-page="@Model.PagePath" asp-route-status="@Model.Status" asp-route-currentPage="@(Model.CurrentPage + 1)" aria-label="Next page">›</a>
+        <a class="page-button @(Model.CurrentPage == Model.TotalPages ? "disabled" : "")" asp-page="@Model.PagePath" asp-all-route-data="@Model.RouteValues(Math.Min(Model.TotalPages, Model.CurrentPage + 1))" aria-label="Next page">›</a>
     </div>
 </nav>

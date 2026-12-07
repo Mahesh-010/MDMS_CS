@@ -1,32 +1,50 @@
-using MDMS.Web.Models;
+using System.Net;
+using MDMS.Web.Services.ApiClient;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace MDMS.Web.Pages.MeterData;
 
-public sealed class IndexModel : PageModel
+public sealed class IndexModel(IEndUserApiClient api) : PageModel
 {
-    public int Months { get; private set; } = 12;
-    public IReadOnlyList<int> Consumption { get; private set; } = [];
-    public DataTableViewModel Readings { get; private set; } = new([], []);
+    public IReadOnlyList<MyMeterRow> Meters { get; private set; } = [];
+    public IReadOnlyList<ReadingRow> Readings { get; private set; } = [];
+    public ReadingSeries? Series { get; private set; }
+    public Guid? MeterId { get; private set; }
+    public string Period { get; private set; } = "month";
+    public DateOnly Anchor { get; private set; } = DateOnly.FromDateTime(DateTime.UtcNow);
+    public string? PageError { get; private set; }
 
-    public void OnGet(int months = 12)
+    public async Task<IActionResult> OnGetAsync(Guid? meterId, string? period, DateOnly? anchor, CancellationToken ct)
     {
-        Months = months == 6 ? 6 : 12;
-        Consumption = EndUserDemoData.MonthlyConsumption.TakeLast(Months).ToArray();
-        Readings = new(
-            ["DATE & TIME", "METER", "READING", "USAGE", "STATUS"],
-            EndUserDemoData.MeterReadings
-                .Select(reading => new DataTableRow(
-                    reading.Date.ToString("yyyy-MM-dd"),
-                    [
-                        reading.Date == new DateOnly(2026, 12, 2)
-                            ? "Dec 02, 2026 · 8:42 AM"
-                            : $"{reading.Date.ToString("dd MMM yyyy")} · 8:40 AM",
-                        reading.MeterNumber,
-                        reading.Reading,
-                        reading.Usage,
-                        "Online"
-                    ]))
-                .ToArray());
+        Period = period is "day" or "week" or "month" or "year" ? period : "month";
+        Anchor = anchor ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        try
+        {
+            Meters = await api.GetMetersAsync(ct);
+            MeterId = Meters.FirstOrDefault(meter => meter.Id == meterId)?.Id ?? Meters.FirstOrDefault()?.Id;
+            if (MeterId is Guid selected)
+            {
+                Series = await api.GetReadingSeriesAsync(selected, Period, Anchor, ct);
+                Readings = await api.GetReadingsAsync(selected, ct);
+            }
+            return Page();
+        }
+        catch (ApiClientException exception) when (exception.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            return RedirectToPage("/Auth/Login");
+        }
+        catch (ApiClientException exception) when (exception.StatusCode == HttpStatusCode.Forbidden)
+        {
+            return RedirectToPage("/Errors/AccessDenied");
+        }
+        catch (Exception exception) when (exception is ApiClientException or HttpRequestException or InvalidDataException)
+        {
+            PageError = "Meter readings are temporarily unavailable.";
+            return Page();
+        }
     }
 }

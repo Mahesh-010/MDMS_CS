@@ -1,9 +1,13 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Cryptography;
 using System.Security.Claims;
+using MDMS.API.Services;
 using MDMS.Application.Authentication;
+using MDMS.Application.Common;
 using MDMS.Domain.Entities;
 using MDMS.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,14 +18,62 @@ namespace MDMS.API.Controllers;
 [Authorize(Roles = nameof(UserRole.EnterpriseAdmin))]
 public sealed class UsersController(
     MdmsDbContext dbContext,
-    IPasswordHashService passwordHashService) : ControllerBase
+    UserManager<AppUser> userManager,
+    IPasswordResetService passwordResetService) : ControllerBase
 {
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<UserResponse>>> GetUsers(CancellationToken cancellationToken)
+    public async Task<ActionResult<PagedResult<UserResponse>>> GetUsers(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 25,
+        [FromQuery] string? search = null,
+        [FromQuery] string? name = null,
+        [FromQuery] string? email = null,
+        [FromQuery] string? role = null,
+        [FromQuery] Guid? zoneId = null,
+        [FromQuery] string? status = null,
+        [FromQuery] bool unassignedZoneAdminsOnly = false,
+        [FromQuery] string sortBy = "name",
+        [FromQuery] string sortDirection = "asc",
+        CancellationToken cancellationToken = default)
     {
-        var users = await dbContext.Users
-            .AsNoTracking()
-            .OrderBy(user => user.FullName)
+        if (!PagedQuery.Valid(page, pageSize)) return BadRequest(new { message = "Page must be positive and pageSize must be between 1 and 100." });
+        status = status?.ToLowerInvariant();
+        if (status is not (null or "active" or "inactive")) return BadRequest(new { message = "Choose active or inactive for account status." });
+        if (role is not null && !Enum.TryParse<UserRole>(role, true, out _)) return BadRequest(new { message = "Choose a valid account role." });
+        var query = dbContext.Users.AsNoTracking();
+        if (zoneId is Guid selectedZone) query = query.Where(user => user.ZoneId == selectedZone || user.Meters.Any(meter => meter.ZoneId == selectedZone));
+        if (unassignedZoneAdminsOnly) query = query.Where(user => user.Role == UserRole.ZoneAdmin && user.IsActive && user.ZoneId == null);
+        if (role is not null) { var selectedRole = Enum.Parse<UserRole>(role, true); query = query.Where(user => user.Role == selectedRole); }
+        if (status is not null) query = query.Where(user => user.IsActive == (status == "active"));
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var pattern = PagedQuery.ContainsPattern(search.Trim());
+            query = query.Where(user => EF.Functions.ILike(user.FullName, pattern, "\\") || EF.Functions.ILike(user.Email, pattern, "\\"));
+        }
+        if (!string.IsNullOrWhiteSpace(name)) { var pattern = PagedQuery.ContainsPattern(name.Trim()); query = query.Where(user => EF.Functions.ILike(user.FullName, pattern, "\\")); }
+        if (!string.IsNullOrWhiteSpace(email)) { var pattern = PagedQuery.ContainsPattern(email.Trim()); query = query.Where(user => EF.Functions.ILike(user.Email, pattern, "\\")); }
+
+        var sort = sortBy.ToLowerInvariant(); var direction = sortDirection.ToLowerInvariant();
+        if (sort is not ("name" or "email" or "role" or "zone" or "status") || direction is not ("asc" or "desc"))
+            return BadRequest(new { message = "Choose name, email, role, zone, or status and asc or desc direction." });
+        var totalCount = await query.CountAsync(cancellationToken);
+        var selectedPage = PagedQuery.SelectedPage(page, pageSize, totalCount);
+        var sorted = (sort, direction == "desc") switch
+        {
+            ("name", false) => query.OrderBy(user => user.FullName),
+            ("name", true) => query.OrderByDescending(user => user.FullName),
+            ("email", false) => query.OrderBy(user => user.Email),
+            ("email", true) => query.OrderByDescending(user => user.Email),
+            ("role", false) => query.OrderBy(user => user.Role),
+            ("role", true) => query.OrderByDescending(user => user.Role),
+            ("zone", false) => query.OrderBy(user => user.Zone == null ? "" : user.Zone.Name),
+            ("zone", true) => query.OrderByDescending(user => user.Zone == null ? "" : user.Zone.Name),
+            ("status", false) => query.OrderBy(user => user.IsActive),
+            ("status", true) => query.OrderByDescending(user => user.IsActive),
+            _ => query.OrderBy(user => user.FullName)
+        };
+        var users = await sorted.ThenBy(user => user.Id)
+            .Skip((selectedPage - 1) * pageSize).Take(pageSize)
             .Select(user => new UserResponse(
                 user.Id,
                 user.FullName,
@@ -31,7 +83,7 @@ public sealed class UsersController(
                 user.ZoneId))
             .ToListAsync(cancellationToken);
 
-        return Ok(users);
+        return Ok(new PagedResult<UserResponse>(users, selectedPage, pageSize, totalCount));
     }
 
     [HttpGet("{id:guid}")]
@@ -58,25 +110,21 @@ public sealed class UsersController(
         CreateUserRequest request,
         CancellationToken cancellationToken)
     {
-        if (!Enum.TryParse<UserRole>(request.Role, true, out var role)
-            || role is not (UserRole.EndUser or UserRole.ZoneAdmin))
-        {
-            return BadRequest(new { message = "Only End-user and Zone Admin accounts can be provisioned here." });
-        }
-
         var email = request.Email.Trim().ToLowerInvariant();
         if (await dbContext.Users.AnyAsync(user => user.Email == email, cancellationToken))
         {
             return Conflict(new { message = "An account with that email already exists." });
         }
 
-        if (role == UserRole.ZoneAdmin && request.ZoneId is null)
+        if (request.ZoneId is null)
         {
             return BadRequest(new { message = "A zone administrator must be assigned to a zone." });
         }
 
-        if (request.ZoneId is Guid zoneId
-            && !await dbContext.Zones.AnyAsync(zone => zone.Id == zoneId && zone.IsActive, cancellationToken))
+        var zoneId = request.ZoneId.Value;
+        if (!await dbContext.Zones.AnyAsync(
+            zone => zone.Id == zoneId && zone.IsActive,
+            cancellationToken))
         {
             return BadRequest(new { message = "The selected zone does not exist or is inactive." });
         }
@@ -85,20 +133,33 @@ public sealed class UsersController(
         {
             FullName = request.FullName.Trim(),
             Email = email,
-            Role = role,
-            ZoneId = request.ZoneId,
-            PasswordHash = ""
+            UserName = email,
+            Role = UserRole.ZoneAdmin,
+            ZoneId = zoneId,
+            IsSetupPending = true
         };
-        user.PasswordHash = passwordHashService.HashPassword(user, request.Password);
-        dbContext.Users.Add(user);
+        var temporaryPassword = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
+        var creation = await userManager.CreateAsync(user, $"Aa1!{temporaryPassword}");
+        if (!creation.Succeeded)
+            return BadRequest(new { message = "The account could not be provisioned.", errors = creation.Errors.Select(error => error.Code) });
+        var roleAssignment = await userManager.AddToRoleAsync(user, UserRole.ZoneAdmin.ToString());
+        if (!roleAssignment.Succeeded)
+        {
+            await userManager.DeleteAsync(user);
+            return StatusCode(StatusCodes.Status500InternalServerError, new { message = "The account role could not be assigned." });
+        }
         dbContext.AuditLogs.Add(new AuditLog
         {
-            UserId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!),
+            UserId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId) ? actorId : null,
+            ZoneId = zoneId,
             Action = "Create",
             EntityType = nameof(AppUser),
-            EntityId = user.Id.ToString()
+            EntityId = user.Id.ToString(),
+            Outcome = "Success",
+            Details = "Enterprise Admin provisioned a Zone Admin account."
         });
         await dbContext.SaveChangesAsync(cancellationToken);
+        await passwordResetService.SendAccountSetupAsync(user.Id, cancellationToken);
 
         var response = new UserResponse(user.Id, user.FullName, user.Email, user.Role.ToString(), user.IsActive, user.ZoneId);
         return CreatedAtAction(nameof(GetUser), new { id = user.Id }, response);
@@ -128,6 +189,8 @@ public sealed class UsersController(
         if (user.IsActive != request.IsActive)
         {
             user.IsActive = request.IsActive;
+            user.TokenVersion++;
+            user.VersionStamp = Guid.NewGuid();
             dbContext.AuditLogs.Add(new AuditLog
             {
                 UserId = Guid.TryParse(currentUserId, out var actorId) ? actorId : null,
@@ -135,7 +198,8 @@ public sealed class UsersController(
                 EntityType = nameof(AppUser),
                 EntityId = user.Id.ToString()
             });
-            await dbContext.SaveChangesAsync(cancellationToken);
+            var update = await userManager.UpdateAsync(user);
+            if (!update.Succeeded) return Conflict(new { message = "The account changed concurrently. Refresh and try again." });
         }
 
         return Ok(new UserResponse(
@@ -161,7 +225,8 @@ public sealed class UsersController(
             return NotFound();
         }
 
-        user.PasswordHash = passwordHashService.HashPassword(user, request.Password);
+        user.TokenVersion++;
+        user.VersionStamp = Guid.NewGuid();
         dbContext.AuditLogs.Add(new AuditLog
         {
             UserId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId) ? actorId : null,
@@ -169,6 +234,10 @@ public sealed class UsersController(
             EntityType = nameof(AppUser),
             EntityId = user.Id.ToString()
         });
+        var resetToken = await userManager.GeneratePasswordResetTokenAsync(user);
+        var reset = await userManager.ResetPasswordAsync(user, resetToken, request.Password);
+        if (!reset.Succeeded)
+            return BadRequest(new { message = "The password does not meet the account policy.", errors = reset.Errors.Select(error => error.Code) });
         await dbContext.SaveChangesAsync(cancellationToken);
 
         return Ok(new UserResponse(
@@ -188,12 +257,6 @@ public sealed class CreateUserRequest
 
     [Required, EmailAddress, StringLength(320)]
     public string Email { get; init; } = "";
-
-    [Required, StringLength(128, MinimumLength = 12)]
-    public string Password { get; init; } = "";
-
-    [Required]
-    public string Role { get; init; } = "";
 
     public Guid? ZoneId { get; init; }
 }

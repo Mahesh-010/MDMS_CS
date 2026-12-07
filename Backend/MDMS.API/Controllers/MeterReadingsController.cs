@@ -12,6 +12,83 @@ namespace MDMS.API.Controllers;
 [Authorize]
 public sealed class MeterReadingsController(MdmsDbContext dbContext) : ControllerBase
 {
+    [HttpGet("series")]
+    public async Task<ActionResult<ReadingSeriesResponse>> GetSeries(
+        Guid meterId, [FromQuery] string period = "month", [FromQuery] DateOnly? anchor = null,
+        CancellationToken cancellationToken = default)
+    {
+        period = period.ToLowerInvariant();
+        if (period is not ("day" or "week" or "month" or "year"))
+            return BadRequest(new { message = "Period must be day, week, month, or year." });
+        if (!await ApplyUserScope(dbContext.Meters.AsNoTracking()).AnyAsync(meter => meter.Id == meterId, cancellationToken))
+            return NotFound();
+
+        var selected = anchor ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        (DateTimeOffset start, DateTimeOffset end, int buckets) Range(DateOnly date)
+        {
+            DateOnly begin = period switch
+            {
+                "day" => date,
+                "week" => date.AddDays(-(((int)date.DayOfWeek + 6) % 7)),
+                "month" => new DateOnly(date.Year, date.Month, 1),
+                _ => new DateOnly(date.Year, 1, 1)
+            };
+            var next = period switch { "day" => begin.AddDays(1), "week" => begin.AddDays(7), "month" => begin.AddMonths(1), _ => begin.AddYears(1) };
+            var count = period switch { "day" => 24, "week" => 7, "month" => DateTime.DaysInMonth(begin.Year, begin.Month), _ => 12 };
+            return (new DateTimeOffset(begin.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)), new DateTimeOffset(next.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)), count);
+        }
+        var currentRange = Range(selected);
+        var previousAnchor = period switch { "day" => selected.AddDays(-1), "week" => selected.AddDays(-7), "month" => selected.AddMonths(-1), _ => selected.AddYears(-1) };
+        var previousRange = Range(previousAnchor);
+        var startUtc = currentRange.start < previousRange.start ? currentRange.start : previousRange.start;
+        var endUtc = currentRange.end > previousRange.end ? currentRange.end : previousRange.end;
+        var values = await dbContext.MeterReadings.AsNoTracking()
+            .Where(reading => reading.MeterId == meterId && reading.ReadAtUtc >= startUtc && reading.ReadAtUtc < endUtc)
+            .GroupBy(reading => new
+            {
+                reading.ReadAtUtc.Year,
+                reading.ReadAtUtc.Month,
+                reading.ReadAtUtc.Day,
+                reading.ReadAtUtc.Hour
+            })
+            .Select(group => new
+            {
+                group.Key.Year,
+                group.Key.Month,
+                group.Key.Day,
+                group.Key.Hour,
+                ConsumptionKwh = group.Sum(reading => reading.ConsumptionKwh)
+            })
+            .ToListAsync(cancellationToken);
+        decimal[] Aggregate((DateTimeOffset start, DateTimeOffset end, int buckets) range)
+        {
+            var result = new decimal[range.buckets];
+            foreach (var reading in values)
+            {
+                var date = new DateOnly(reading.Year, reading.Month, reading.Day);
+                var readAt = new DateTimeOffset(date.ToDateTime(new TimeOnly(reading.Hour, 0), DateTimeKind.Utc));
+                if (readAt < range.start || readAt >= range.end) continue;
+                var index = period switch
+                {
+                    "day" => reading.Hour,
+                    "week" => (date.DayNumber - DateOnly.FromDateTime(range.start.UtcDateTime).DayNumber),
+                    "month" => date.Day - 1,
+                    _ => date.Month - 1
+                };
+                if (index >= 0 && index < result.Length) result[index] += reading.ConsumptionKwh;
+            }
+            return result;
+        }
+        var labels = period switch
+        {
+            "day" => Enumerable.Range(0, 24).Select(hour => $"{hour:00}:00").ToArray(),
+            "week" => Enumerable.Range(0, 7).Select(offset => currentRange.start.AddDays(offset).ToString("ddd")).ToArray(),
+            "month" => Enumerable.Range(1, currentRange.buckets).Select(day => day.ToString()).ToArray(),
+            _ => Enumerable.Range(1, 12).Select(month => new DateOnly(selected.Year, month, 1).ToString("MMM")).ToArray()
+        };
+        return Ok(new ReadingSeriesResponse(period, selected, labels, Aggregate(currentRange), Aggregate(previousRange)));
+    }
+
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<MeterReadingResponse>>> GetReadings(
         Guid meterId,
@@ -51,7 +128,9 @@ public sealed class MeterReadingsController(MdmsDbContext dbContext) : Controlle
                 reading.Id,
                 reading.MeterId,
                 reading.ReadAtUtc,
-                reading.ConsumptionKwh))
+                reading.ReadingValue,
+                reading.ConsumptionKwh,
+                reading.Notes))
             .ToListAsync(cancellationToken);
 
         return Ok(readings);
@@ -85,4 +164,8 @@ public sealed record MeterReadingResponse(
     Guid Id,
     Guid MeterId,
     DateTimeOffset ReadAtUtc,
-    decimal ConsumptionKwh);
+    decimal ReadingValue,
+    decimal ConsumptionKwh,
+    string Notes);
+
+public sealed record ReadingSeriesResponse(string Period, DateOnly Anchor, IReadOnlyList<string> Labels, IReadOnlyList<decimal> Current, IReadOnlyList<decimal> Previous);

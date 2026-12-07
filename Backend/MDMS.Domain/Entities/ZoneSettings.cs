@@ -11,4 +11,5 @@ public sealed class ZoneSettings
     public bool EmailNotifications { get; set; } = true;
     public bool SmsNotifications { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
+    public Guid ConcurrencyStamp { get; set; } = Guid.NewGuid();
 }

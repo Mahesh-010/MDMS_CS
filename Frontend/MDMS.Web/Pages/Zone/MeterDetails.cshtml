@@ -24,7 +24,17 @@ else if (meter is not null)
     </div>
     <div class="content-grid">
         <section class="panel consumption-panel">
-            <div class="panel-heading"><div><h2>Recent consumption</h2><p>Last 7 days compared with the previous 7 days</p></div><span class="chart-legend"><i></i> Current <i class="legend-previous"></i> Previous</span></div>
+            <div class="panel-heading">
+                <div><h2>Consumption trend</h2><p>Current versus previous period</p></div>
+                @await Html.PartialAsync("/Pages/Shared/_Tabs.cshtml", new MDMS.Web.Models.TabsViewModel(
+                    "Meter chart period",
+                    [
+                        new("Day", Url.Page("/Zone/MeterDetails", new { id = Model.MeterRouteId, period = "day" })!, Model.Period == "day"),
+                        new("Week", Url.Page("/Zone/MeterDetails", new { id = Model.MeterRouteId, period = "week" })!, Model.Period == "week"),
+                        new("Month", Url.Page("/Zone/MeterDetails", new { id = Model.MeterRouteId, period = "month" })!, Model.Period == "month"),
+                        new("Year", Url.Page("/Zone/MeterDetails", new { id = Model.MeterRouteId, period = "year" })!, Model.Period == "year")
+                    ]))
+            </div>
             @if (Model.Readings.Count == 0)
             {
                 <p>No recorded readings are available for this meter.</p>

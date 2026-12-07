@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using MDMS.Web.Models;
 
 namespace MDMS.Web.Pages.Zone;
 
@@ -14,6 +15,13 @@ public sealed class UsersModel(
     ILogger<UsersModel> logger) : PageModel
 {
     public string Search { get; private set; } = "";
+    public string NameFilter { get; private set; } = "";
+    public string EmailFilter { get; private set; } = "";
+    public string StatusFilter { get; private set; } = "";
+    public int CurrentPage { get; private set; } = 1;
+    public int TotalPages { get; private set; } = 1;
+    public int TotalCount { get; private set; }
+    public const int PageSize = 25;
     public Guid? SelectedUserId { get; private set; }
     public IReadOnlyList<CustomerEntry> Customers { get; private set; } = [];
     public CustomerEntry? SelectedCustomer { get; private set; }
@@ -21,22 +29,43 @@ public sealed class UsersModel(
     public string ZoneName { get; private set; } = "assigned zone";
     public string? PageError { get; private set; }
     public string? SuccessNotice { get; private set; }
+    public bool EditCustomerModalOpen { get; private set; }
+    public string EditFullName { get; private set; } = "";
+    public string? EditCustomerError { get; private set; }
 
-    public async Task OnGetAsync(string? search, Guid? userId, string? notice, CancellationToken cancellationToken)
+    [BindProperty]
+    public CreateCustomerInput Input { get; set; } = new();
+
+    public async Task OnGetAsync(string? search, string? name, string? email, string? status, int page = 1, Guid? userId = null, string? notice = null, CancellationToken cancellationToken = default, bool edit = false)
     {
         Search = search?.Trim() ?? "";
+        NameFilter = name?.Trim() ?? "";
+        EmailFilter = email?.Trim() ?? "";
+        StatusFilter = status is "active" or "inactive" ? status : "";
         SelectedUserId = userId;
-        SuccessNotice = notice == "status" ? "Customer account status updated." : null;
+        SuccessNotice = notice switch
+        {
+            "status" => "Customer account status updated.",
+            "created" => "Customer account created. An account setup email has been queued.",
+            "updated" => "Customer details updated.",
+            _ => null
+        };
 
         try
         {
             using var client = CreateApiClient();
-            var customersTask = client.GetFromJsonAsync<List<CustomerEntry>>("api/zone-customers", cancellationToken);
+            var query = $"api/zone-customers?page={Math.Max(1, page)}&pageSize={PageSize}&sortBy=name&sortDirection=asc";
+            if (Search.Length > 0) query += $"&search={Uri.EscapeDataString(Search)}";
+            if (NameFilter.Length > 0) query += $"&name={Uri.EscapeDataString(NameFilter)}";
+            if (EmailFilter.Length > 0) query += $"&email={Uri.EscapeDataString(EmailFilter)}";
+            if (StatusFilter.Length > 0) query += $"&status={StatusFilter}";
+            var customersTask = client.GetFromJsonAsync<PagedResponse<CustomerEntry>>(query, cancellationToken);
             var metersTask = client.GetFromJsonAsync<List<MeterEntry>>("api/meters", cancellationToken);
             await Task.WhenAll(customersTask, metersTask);
 
-            var allCustomers = await customersTask
+            var customerPage = await customersTask
                 ?? throw new JsonException("The customer response was empty.");
+            var allCustomers = customerPage.Items;
             var meters = await metersTask
                 ?? throw new JsonException("The meter response was empty.");
             var zoneNames = meters.Select(meter => meter.ZoneName).Distinct(StringComparer.Ordinal).ToArray();
@@ -47,14 +76,13 @@ public sealed class UsersModel(
                 _ => "all service zones"
             };
 
-            Customers = allCustomers
-                .Where(customer => Search.Length == 0
-                    || customer.Id.ToString().Contains(Search, StringComparison.OrdinalIgnoreCase)
-                    || customer.FullName.Contains(Search, StringComparison.OrdinalIgnoreCase)
-                    || customer.Email.Contains(Search, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(customer => customer.FullName)
-                .ToArray();
+            Customers = allCustomers;
+            CurrentPage = customerPage.Page;
+            TotalCount = customerPage.TotalCount;
+            TotalPages = Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSize));
             SelectedCustomer = Customers.FirstOrDefault(customer => customer.Id == SelectedUserId);
+            EditCustomerModalOpen = edit && SelectedCustomer is not null;
+            EditFullName = SelectedCustomer?.FullName ?? "";
             CustomerMeters = SelectedCustomer is null
                 ? []
                 : meters.Where(meter => meter.OwnerId == SelectedCustomer.Id).OrderBy(meter => meter.SerialNumber).ToArray();
@@ -71,10 +99,116 @@ public sealed class UsersModel(
         }
     }
 
+    public async Task<IActionResult> OnPostUpdateCustomerAsync(
+        Guid id,
+        string? fullName,
+        string? search,
+        string? name,
+        string? email,
+        string? status,
+        int page,
+        CancellationToken cancellationToken)
+    {
+        EditFullName = fullName?.Trim() ?? "";
+        if (EditFullName.Length is < 2 or > 160)
+        {
+            EditCustomerError = "Enter a customer name between 2 and 160 characters.";
+            await OnGetAsync(search, name, email, status, page, id, cancellationToken: cancellationToken, edit: true);
+            EditFullName = fullName ?? "";
+            return Page();
+        }
+
+        try
+        {
+            using var client = CreateApiClient();
+            using var response = await client.PutAsJsonAsync(
+                $"api/zone-customers/{id}",
+                new { FullName = EditFullName },
+                cancellationToken);
+
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                return RedirectToPage("/Auth/Login");
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var error = await response.Content.ReadFromJsonAsync<ApiError>(cancellationToken);
+                EditCustomerError = error?.Message ?? error?.Detail ?? "Customer details could not be updated.";
+                await OnGetAsync(search, name, email, status, page, id, cancellationToken: cancellationToken, edit: true);
+                EditFullName = fullName ?? "";
+                return Page();
+            }
+
+            return RedirectToPage(new { search, name, email, status, page, userId = id, notice = "updated" });
+        }
+        catch (HttpRequestException exception)
+        {
+            logger.LogError(exception, "The MDMS API could not update zone customer {CustomerId}.", id);
+            EditCustomerError = "Customer details are temporarily unavailable.";
+            await OnGetAsync(search, name, email, status, page, id, cancellationToken: cancellationToken, edit: true);
+            EditFullName = fullName ?? "";
+            return Page();
+        }
+    }
+
+    public async Task<IActionResult> OnPostCreateCustomerAsync(CancellationToken cancellationToken)
+    {
+        if (!ModelState.IsValid)
+        {
+            await OnGetAsync(null, null, null, null, 1, null, null, cancellationToken);
+            return Page();
+        }
+
+        try
+        {
+            using var client = CreateApiClient();
+            using var response = await client.PostAsJsonAsync(
+                "api/zone-customers",
+                new { Input.FullName, Input.Email },
+                cancellationToken);
+
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                return RedirectToPage("/Auth/Login");
+            }
+
+            if (response.StatusCode == HttpStatusCode.Conflict)
+            {
+                ModelState.AddModelError("Input.Email", "An account with that email already exists.");
+                await OnGetAsync(null, null, null, null, 1, null, null, cancellationToken);
+                return Page();
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var error = await response.Content.ReadFromJsonAsync<ApiError>(cancellationToken);
+                PageError = error?.Message ?? error?.Detail ?? "The customer account could not be created.";
+                await OnGetAsync(null, null, null, null, 1, null, null, cancellationToken);
+                return Page();
+            }
+
+            return RedirectToPage(new { notice = "created" });
+        }
+        catch (HttpRequestException exception)
+        {
+            logger.LogError(exception, "The MDMS API could not create a zone customer.");
+            PageError = "Customer account creation is temporarily unavailable.";
+            await OnGetAsync(null, null, null, null, 1, null, null, cancellationToken);
+            return Page();
+        }
+    }
+
     public async Task<IActionResult> OnPostUpdateStatusAsync(
         Guid id,
         bool isActive,
         string? search,
+        string? name,
+        string? email,
+        string? status,
+        int page,
         CancellationToken cancellationToken)
     {
         using var client = CreateApiClient();
@@ -102,11 +236,11 @@ public sealed class UsersModel(
                 PageError = "The customer account status could not be updated.";
             }
 
-            await OnGetAsync(search, id, null, cancellationToken);
+            await OnGetAsync(search, name, email, status, page, id, null, cancellationToken);
             return Page();
         }
 
-        return RedirectToPage(new { search, userId = id, notice = "status" });
+        return RedirectToPage(new { search, name, email, status, page, userId = id, notice = "status" });
     }
 
     private HttpClient CreateApiClient()
@@ -144,5 +278,17 @@ public sealed class UsersModel(
         DateTimeOffset? LastReadAtUtc,
         decimal? LatestConsumptionKwh);
 
-    private sealed record ApiError(string? Message);
+    public sealed class CreateCustomerInput
+    {
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.StringLength(160, MinimumLength = 2)]
+        public string FullName { get; set; } = "";
+
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.EmailAddress]
+        [System.ComponentModel.DataAnnotations.StringLength(320)]
+        public string Email { get; set; } = "";
+    }
+
+    private sealed record ApiError(string? Message, string? Detail);
 }

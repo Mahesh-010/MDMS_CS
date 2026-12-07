@@ -4,7 +4,7 @@
     ViewData["Title"] = "Meter management";
     ViewData["Section"] = "Meter management";
 }
-<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ORGANISATION", "Meter management", "Meters, account owners, and latest readings."))</div>
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ORGANISATION", "Meter management", "Meters, account owners, and latest readings."))<a class="button button-outline" asp-page-handler="ExportCsv">Export CSV</a></div>
 @if (Model.PageError is not null)
 {
     <div class="demo-banner" role="alert">@Model.PageError</div>
@@ -29,13 +29,16 @@
                     <td>@meter.Address</td>
                     <td>@meter.InstalledOn.ToString("dd MMM yyyy")</td>
                     <td>
-                        <form method="post" asp-page-handler="UpdateStatus" asp-route-id="@meter.Id" class="inline-action-form">
+                        <form method="post" asp-page-handler="UpdateStatus" asp-route-id="@meter.Id" class="inline-action-form"
+                              data-confirm="true"
+                              data-confirm-title="Change meter status?"
+                              data-confirm-message="Save the selected status for @meter.SerialNumber?">
                             <select class="select-control" name="Status" aria-label="Status for @meter.SerialNumber">
                                 <option value="Active" selected="@(meter.Status == "Active")">Active</option>
                                 <option value="Pending" selected="@(meter.Status == "Pending")">Pending</option>
                                 <option value="Deactivated" selected="@(meter.Status == "Deactivated")">Deactivated</option>
                             </select>
-                            <button class="button button-secondary" type="submit">Save</button>
+                            <button class="button button-secondary" type="submit" data-saving-label="Saving…">Save</button>
                         </form>
                     </td>
                     <td>@(meter.LatestConsumptionKwh is decimal value ? $"{value:N3} kWh" : "No readings")</td>

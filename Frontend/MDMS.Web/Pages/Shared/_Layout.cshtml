@@ -52,6 +52,7 @@
                         <a class="side-link @(currentPage == "/Enterprise/Dashboard" ? "active" : "")" asp-page="/Enterprise/Dashboard"><span class="nav-icon">⌂</span>Dashboard</a>
                         <a class="side-link @(currentPage == "/Enterprise/Users" ? "active" : "")" asp-page="/Enterprise/Users"><span class="nav-icon">♙</span>User management</a>
                         <a class="side-link @(currentPage == "/Enterprise/Zones" ? "active" : "")" asp-page="/Enterprise/Zones"><span class="nav-icon">⌖</span>Zone management</a>
+                        <a class="side-link @(currentPage == "/Enterprise/Map" ? "active" : "")" asp-page="/Enterprise/Map"><span class="nav-icon">◎</span>Zone map</a>
                         <a class="side-link @(currentPage == "/Enterprise/Meters" ? "active" : "")" asp-page="/Enterprise/Meters"><span class="nav-icon">⌁</span>Meter management</a>
                         <a class="side-link @(currentPage == "/Enterprise/Reports" ? "active" : "")" asp-page="/Enterprise/Reports"><span class="nav-icon">▤</span>Reports &amp; analytics</a>
                         <a class="side-link @(currentPage == "/Enterprise/Alerts" ? "active" : "")" asp-page="/Enterprise/Alerts"><span class="nav-icon">♧</span>Alerts</a>
@@ -64,6 +65,7 @@
                         <a class="side-link @(currentPage == "/Zone/Dashboard" ? "active" : "")" asp-page="/Zone/Dashboard"><span class="nav-icon">⌂</span>Dashboard</a>
                         <a class="side-link @(currentPage == "/Zone/Meters" || currentPage == "/Zone/MeterDetails" ? "active" : "")" asp-page="/Zone/Meters"><span class="nav-icon">⌖</span>Meter management</a>
                         <a class="side-link @(currentPage == "/Zone/Users" ? "active" : "")" asp-page="/Zone/Users"><span class="nav-icon">♙</span>User management</a>
+                        <a class="side-link @(currentPage == "/Zone/Imports" ? "active" : "")" asp-page="/Zone/Imports"><span class="nav-icon">⇧</span>Customer import</a>
                         <a class="side-link @(currentPage == "/Zone/Reports" ? "active" : "")" asp-page="/Zone/Reports"><span class="nav-icon">▤</span>Reports &amp; analytics</a>
                         <a class="side-link @(currentPage == "/Zone/Alerts" ? "active" : "")" asp-page="/Zone/Alerts"><span class="nav-icon">♧</span>Alerts</a>
                         <a class="side-link @(currentPage == "/Zone/Settings" ? "active" : "")" asp-page="/Zone/Settings"><span class="nav-icon">⚙</span>Settings</a>
@@ -74,7 +76,7 @@
                         <a class="side-link @(currentPage == "/Index" ? "active" : "")" asp-page="/Index"><span class="nav-icon">⌂</span>Dashboard</a>
                         <a class="side-link @(currentPage.StartsWith("/Bills", StringComparison.Ordinal) ? "active" : "")" asp-page="/Bills/Index"><span class="nav-icon">▤</span>Bills &amp; payments</a>
                         <a class="side-link @(currentPage.StartsWith("/MeterData", StringComparison.Ordinal) ? "active" : "")" asp-page="/MeterData/Index"><span class="nav-icon">⌁</span>Meter data</a>
-                        <a class="side-link @(currentPage.StartsWith("/Notifications", StringComparison.Ordinal) ? "active" : "")" asp-page="@notificationsPage"><span class="nav-icon">♧</span>Notifications<span class="nav-count">2</span></a>
+                        <a class="side-link @(currentPage.StartsWith("/Notifications", StringComparison.Ordinal) ? "active" : "")" asp-page="@notificationsPage"><span class="nav-icon">♧</span>Notifications</a>
                         <span class="nav-caption nav-caption-spaced">ACCOUNT</span>
                         <a class="side-link @(currentPage.StartsWith("/Profile", StringComparison.Ordinal) ? "active" : "")" asp-page="/Profile/Index"><span class="nav-icon">⚙</span>Profile &amp; settings</a>
                     }
@@ -88,11 +90,17 @@
             </aside>
             <main class="main-shell">
                 <header class="topbar">
-                    <button class="icon-button mobile-menu" type="button" id="menu-toggle" aria-label="Open navigation">☰</button>
+                    <button class="icon-button mobile-menu" type="button" id="menu-toggle" aria-label="Open navigation" aria-expanded="false" aria-controls="app-sidebar">☰</button>
                     <div class="breadcrumb-label">My account <span>/</span> @ViewData["Section"]</div>
                     <div class="topbar-actions">
+                        <label class="visually-hidden" for="language-selector">Language (display only)</label>
+                        <select class="language-selector" id="language-selector" aria-label="Language (display only)">
+                            <option value="en">English</option>
+                            <option value="kn">ಕನ್ನಡ</option>
+                            <option value="hi">हिन्दी</option>
+                        </select>
                         <button class="icon-button theme-toggle" type="button" id="theme-toggle" aria-label="Switch color theme" title="Switch color theme">◐</button>
-                        <a class="notification-button" asp-page="@notificationsPage" aria-label="Notifications">♧<span class="notification-dot"></span></a>
+                        @await Component.InvokeAsync("NotificationBell")
                         <span class="topbar-divider"></span>
                         <span class="avatar">@avatarText</span>
                     </div>
@@ -107,6 +115,10 @@
     else
     {
         @RenderBody()
+    }
+    @if (ViewData["Standalone"] as bool? != true)
+    {
+        @await Html.PartialAsync("/Pages/Shared/_ConfirmDialog.cshtml")
     }
     <script src="~/js/site.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)

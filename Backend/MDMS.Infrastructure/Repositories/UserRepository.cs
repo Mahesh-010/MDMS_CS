@@ -13,6 +13,11 @@ public sealed class UserRepository(MdmsDbContext dbContext) : IUserRepository
             .Include(user => user.Zone)
             .SingleOrDefaultAsync(user => user.Email == normalizedEmail, cancellationToken);
 
+    public Task<AppUser?> FindByIdAsync(Guid id, CancellationToken cancellationToken) =>
+        dbContext.Users
+            .Include(user => user.Zone)
+            .SingleOrDefaultAsync(user => user.Id == id, cancellationToken);
+
     public Task<bool> AnyUsersAsync(CancellationToken cancellationToken) =>
         dbContext.Users.AnyAsync(cancellationToken);
 
@@ -40,6 +45,12 @@ public sealed class UserRepository(MdmsDbContext dbContext) : IUserRepository
             dbContext.Entry(user).State = EntityState.Detached;
             return false;
         }
+    }
+
+    public async Task AddAuditLogAsync(AuditLog auditLog, CancellationToken cancellationToken)
+    {
+        dbContext.AuditLogs.Add(auditLog);
+        await dbContext.SaveChangesAsync(cancellationToken);
     }
 
     public Task SaveChangesAsync(CancellationToken cancellationToken) =>

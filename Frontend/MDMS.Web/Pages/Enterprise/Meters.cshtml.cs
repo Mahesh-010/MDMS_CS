@@ -21,6 +21,24 @@ public sealed class MetersModel(
         Meters = await GetApiAsync<List<MeterEntry>>("api/meters", cancellationToken) ?? [];
     }
 
+    public async Task<IActionResult> OnGetExportCsvAsync(CancellationToken cancellationToken)
+    {
+        using var client = CreateApiClient();
+        using var response = await client.GetAsync("api/meters/export.csv", cancellationToken);
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            return RedirectToPage("/Auth/Login");
+        }
+        if (!response.IsSuccessStatusCode)
+        {
+            PageError = "The meter export could not be generated.";
+            await OnGetAsync(cancellationToken);
+            return Page();
+        }
+        return File(await response.Content.ReadAsByteArrayAsync(cancellationToken), "text/csv; charset=utf-8", "meters.csv");
+    }
+
     public async Task<IActionResult> OnPostUpdateStatusAsync(
         Guid id,
         CancellationToken cancellationToken)

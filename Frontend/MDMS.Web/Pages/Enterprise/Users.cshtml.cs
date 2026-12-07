@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using MDMS.Web.Models;
 
 namespace MDMS.Web.Pages.Enterprise;
 
@@ -22,13 +23,25 @@ public sealed class UsersModel(
     public ResetZoneAdminPasswordInput PasswordReset { get; set; } = new();
 
     public IReadOnlyList<UserEntry> Users { get; private set; } = [];
+    public IReadOnlyList<UserEntry> ZoneAdmins { get; private set; } = [];
     public IReadOnlyList<ZoneEntry> Zones { get; private set; } = [];
+    public string Search { get; private set; } = "";
+    public string NameFilter { get; private set; } = "";
+    public string EmailFilter { get; private set; } = "";
+    public string RoleFilter { get; private set; } = "";
+    public string StatusFilter { get; private set; } = "";
+    public Guid? ZoneFilter { get; private set; }
+    public int CurrentPage { get; private set; } = 1;
+    public int TotalPages { get; private set; } = 1;
+    public int TotalCount { get; private set; }
+    private const int PageSize = 25;
     public string? PageError { get; private set; }
     public string? CurrentUserEmail => User.FindFirstValue(ClaimTypes.Email);
 
-    public async Task OnGetAsync(CancellationToken cancellationToken)
+    public async Task OnGetAsync(int page = 1, string? search = null, string? name = null, string? email = null, string? role = null, string? status = null, Guid? zoneId = null, CancellationToken cancellationToken = default)
     {
-        await LoadDirectoryAsync(cancellationToken);
+        SetFilters(search, name, email, role, status, zoneId);
+        await LoadDirectoryAsync(cancellationToken, page);
     }
 
     public async Task<IActionResult> OnPostCreateAsync(CancellationToken cancellationToken)
@@ -36,7 +49,7 @@ public sealed class UsersModel(
         ModelState.Clear();
         TryValidateModel(Input, nameof(Input));
 
-        if (Input.Role == "ZoneAdmin" && Input.ZoneId is null)
+        if (Input.ZoneId is null)
         {
             ModelState.AddModelError("Input.ZoneId", "Choose an active zone for a Zone Admin.");
         }
@@ -52,8 +65,6 @@ public sealed class UsersModel(
         {
             Input.FullName,
             Input.Email,
-            Input.Password,
-            Input.Role,
             Input.ZoneId
         }, cancellationToken);
 
@@ -86,7 +97,14 @@ public sealed class UsersModel(
     public async Task<IActionResult> OnPostToggleStatusAsync(
         Guid id,
         bool isActive,
-        CancellationToken cancellationToken)
+        int page = 1,
+        string? search = null,
+        string? name = null,
+        string? email = null,
+        string? role = null,
+        string? status = null,
+        Guid? zoneId = null,
+        CancellationToken cancellationToken = default)
     {
         using var client = CreateApiClient();
         using var response = await client.PatchAsJsonAsync(
@@ -113,11 +131,12 @@ public sealed class UsersModel(
             }
 
             PageError = apiError?.Message ?? "The account status could not be updated.";
-            await LoadDirectoryAsync(cancellationToken);
+            SetFilters(search, name, email, role, status, zoneId);
+            await LoadDirectoryAsync(cancellationToken, page);
             return Page();
         }
 
-        return RedirectToPage();
+        return RedirectToPage(new { page, search, name, email, role, status, zoneId });
     }
 
     public async Task<IActionResult> OnPostResetZoneAdminPasswordAsync(CancellationToken cancellationToken)
@@ -168,17 +187,40 @@ public sealed class UsersModel(
         return RedirectToPage();
     }
 
-    private async Task LoadDirectoryAsync(CancellationToken cancellationToken)
+    private void SetFilters(string? search, string? name, string? email, string? role, string? status, Guid? zoneId)
+    {
+        Search = search?.Trim() ?? "";
+        NameFilter = name?.Trim() ?? "";
+        EmailFilter = email?.Trim() ?? "";
+        RoleFilter = role ?? "";
+        StatusFilter = status is "active" or "inactive" ? status : "";
+        ZoneFilter = zoneId;
+    }
+
+    private async Task LoadDirectoryAsync(CancellationToken cancellationToken, int page = 1)
     {
         try
         {
             using var client = CreateApiClient();
-            var usersTask = client.GetFromJsonAsync<List<UserEntry>>("api/users", cancellationToken);
-            var zonesTask = client.GetFromJsonAsync<List<ZoneEntry>>("api/zones", cancellationToken);
-            await Task.WhenAll(usersTask, zonesTask);
+            var userRoute = $"api/users?page={Math.Max(1, page)}&pageSize={PageSize}&sortBy=name&sortDirection=asc";
+            if (Search.Length > 0) userRoute += $"&search={Uri.EscapeDataString(Search)}";
+            if (NameFilter.Length > 0) userRoute += $"&name={Uri.EscapeDataString(NameFilter)}";
+            if (EmailFilter.Length > 0) userRoute += $"&email={Uri.EscapeDataString(EmailFilter)}";
+            if (RoleFilter.Length > 0) userRoute += $"&role={Uri.EscapeDataString(RoleFilter)}";
+            if (StatusFilter.Length > 0) userRoute += $"&status={StatusFilter}";
+            if (ZoneFilter is Guid selectedZone) userRoute += $"&zoneId={selectedZone:D}";
+            var usersTask = client.GetFromJsonAsync<PagedResponse<UserEntry>>(userRoute, cancellationToken);
+            var adminsTask = client.GetFromJsonAsync<PagedResponse<UserEntry>>("api/users?role=ZoneAdmin&pageSize=100&sortBy=name", cancellationToken);
+            var zonesTask = client.GetFromJsonAsync<PagedResponse<ZoneEntry>>("api/zones?pageSize=100", cancellationToken);
+            await Task.WhenAll(usersTask, adminsTask, zonesTask);
 
-            Users = await usersTask ?? throw new JsonException("The user directory response was empty.");
-            Zones = (await zonesTask ?? throw new JsonException("The zone directory response was empty."))
+            var usersPage = await usersTask ?? throw new JsonException("The user directory response was empty.");
+            Users = usersPage.Items;
+            CurrentPage = usersPage.Page;
+            TotalCount = usersPage.TotalCount;
+            TotalPages = Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSize));
+            ZoneAdmins = (await adminsTask ?? throw new JsonException("The Zone Admin list response was empty.")).Items;
+            Zones = (await zonesTask ?? throw new JsonException("The zone directory response was empty.")).Items
                 .Where(zone => zone.IsActive)
                 .OrderBy(zone => zone.Name)
                 .ToArray();
@@ -215,12 +257,6 @@ public sealed class UsersModel(
 
         [Required, EmailAddress, StringLength(320)]
         public string Email { get; set; } = "";
-
-        [Required, StringLength(128, MinimumLength = 12)]
-        public string Password { get; set; } = "";
-
-        [Required, RegularExpression("^(EndUser|ZoneAdmin)$")]
-        public string Role { get; set; } = "EndUser";
 
         public Guid? ZoneId { get; set; }
     }
