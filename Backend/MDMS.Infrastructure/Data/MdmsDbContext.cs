@@ -1,11 +1,13 @@
 using MDMS.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 
 namespace MDMS.Infrastructure.Data;
 
-public sealed class MdmsDbContext(DbContextOptions<MdmsDbContext> options) : DbContext(options)
+public sealed class MdmsDbContext(DbContextOptions<MdmsDbContext> options)
+    : IdentityDbContext<AppUser, IdentityRole<Guid>, Guid>(options)
 {
-    public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<Zone> Zones => Set<Zone>();
     public DbSet<Meter> Meters => Set<Meter>();
     public DbSet<MeterReading> MeterReadings => Set<MeterReading>();
@@ -22,15 +24,22 @@ public sealed class MdmsDbContext(DbContextOptions<MdmsDbContext> options) : DbC
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        base.OnModelCreating(modelBuilder);
         modelBuilder.Entity<AppUser>(entity =>
         {
+            entity.ToTable("Users");
             entity.HasIndex(user => user.Email).IsUnique();
             entity.Property(user => user.Email).HasMaxLength(320).IsRequired();
+            entity.Property(user => user.UserName).HasMaxLength(320);
+            entity.Property(user => user.NormalizedEmail).HasMaxLength(320);
+            entity.Property(user => user.NormalizedUserName).HasMaxLength(320);
+            entity.Property(user => user.PhoneNumber).HasMaxLength(32);
             entity.Property(user => user.FullName).HasMaxLength(160).IsRequired();
             entity.Property(user => user.Phone).HasMaxLength(32);
             entity.Property(user => user.PasswordHash).IsRequired();
             entity.Property(user => user.Role).HasConversion<string>().HasMaxLength(32);
-            entity.Property(user => user.ConcurrencyStamp).IsConcurrencyToken();
+            entity.Property(user => user.VersionStamp).HasColumnName("ConcurrencyStamp").IsConcurrencyToken();
+            entity.Property(user => user.ConcurrencyStamp).HasColumnName("IdentityConcurrencyStamp").IsConcurrencyToken();
             entity.HasOne(user => user.Zone)
                 .WithMany(zone => zone.Users)
                 .HasForeignKey(user => user.ZoneId)

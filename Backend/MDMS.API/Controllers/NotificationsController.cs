@@ -5,6 +5,7 @@ using MDMS.Application.Authentication;
 using MDMS.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace MDMS.API.Controllers;
@@ -57,7 +58,7 @@ public sealed record NotificationPage(IReadOnlyList<NotificationItem> Items, int
 [ApiController]
 [Route("api/settings")]
 [Authorize]
-public sealed class AccountSettingsController(MdmsDbContext db, IPasswordHashService passwordHashService) : ControllerBase
+public sealed class AccountSettingsController(MdmsDbContext db, UserManager<AppUser> userManager) : ControllerBase
 {
     [HttpGet("profile")]
     public async Task<ActionResult<ProfileSettingsResponse>> GetProfile(CancellationToken ct)
@@ -106,7 +107,7 @@ public sealed class AccountSettingsController(MdmsDbContext db, IPasswordHashSer
             fieldErrors.Add(message);
         }
 
-        var currentPasswordMatches = passwordHashService.VerifyPassword(user, user.PasswordHash, request.CurrentPassword);
+        var currentPasswordMatches = await userManager.CheckPasswordAsync(user, request.CurrentPassword);
         if (!currentPasswordMatches) AddError(nameof(request.CurrentPassword), "The current password is incorrect.");
 
         foreach (var policyError in PasswordPolicyValidator.Validate(request.NewPassword))
@@ -114,7 +115,7 @@ public sealed class AccountSettingsController(MdmsDbContext db, IPasswordHashSer
         if (!string.Equals(request.NewPassword, request.ConfirmPassword, StringComparison.Ordinal))
             AddError(nameof(request.ConfirmPassword), "The confirmation password does not match.");
         if (currentPasswordMatches
-            && passwordHashService.VerifyPassword(user, user.PasswordHash, request.NewPassword))
+            && await userManager.CheckPasswordAsync(user, request.NewPassword))
             AddError(nameof(request.NewPassword), "Choose a password different from your current password.");
 
         if (errors.Count > 0)
@@ -125,8 +126,8 @@ public sealed class AccountSettingsController(MdmsDbContext db, IPasswordHashSer
             });
         }
 
-        user.PasswordHash = passwordHashService.HashPassword(user, request.NewPassword);
-        user.ConcurrencyStamp = Guid.NewGuid();
+        user.TokenVersion++;
+        user.VersionStamp = Guid.NewGuid();
         db.AuditLogs.Add(new AuditLog
         {
             UserId = user.Id,
@@ -137,6 +138,9 @@ public sealed class AccountSettingsController(MdmsDbContext db, IPasswordHashSer
             Outcome = "Success",
             Details = "The user changed their account password."
         });
+        var passwordChange = await userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
+        if (!passwordChange.Succeeded)
+            return BadRequest(new { errors = new { newPassword = passwordChange.Errors.Select(error => error.Description) } });
         await db.SaveChangesAsync(ct);
         return NoContent();
     }

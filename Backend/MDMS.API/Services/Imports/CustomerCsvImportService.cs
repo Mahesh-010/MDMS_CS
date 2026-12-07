@@ -3,18 +3,18 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using MDMS.API.Services;
-using MDMS.Application.Authentication;
 using MDMS.Domain.Entities;
 using MDMS.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
 
 namespace MDMS.API.Services.Imports;
 
 public sealed class CustomerCsvImportService(
     MdmsDbContext db,
     CustomerCsvImportValidator validator,
-    IPasswordHashService passwordHashService,
-    IPasswordResetService passwordResetService)
+    IPasswordResetService passwordResetService,
+    UserManager<AppUser> userManager)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -54,16 +54,23 @@ public sealed class CustomerCsvImportService(
         var created = new List<AppUser>(rows.Count);
         foreach (var row in rows)
         {
-            var user = new AppUser { FullName = row.FullName, Email = row.Email, Role = UserRole.EndUser, ZoneId = zoneId, IsSetupPending = true };
-            user.PasswordHash = passwordHashService.HashPassword(user, Convert.ToBase64String(RandomNumberGenerator.GetBytes(64)));
-            db.Users.Add(user); created.Add(user);
+            var user = new AppUser { FullName = row.FullName, Email = row.Email, UserName = row.Email, Role = UserRole.EndUser, ZoneId = zoneId, IsSetupPending = true };
+            var generatedPassword = "Aa1!" + Convert.ToHexString(RandomNumberGenerator.GetBytes(48));
+            var createResult = await userManager.CreateAsync(user, generatedPassword);
+            if (!createResult.Succeeded)
+                throw new InvalidOperationException("Identity could not create an imported customer account.");
+            var roleResult = await userManager.AddToRoleAsync(user, UserRole.EndUser.ToString());
+            if (!roleResult.Succeeded)
+                throw new InvalidOperationException("Identity could not assign the imported customer role.");
+            created.Add(user);
             db.AuditLogs.Add(new AuditLog { UserId = actorId, ZoneId = zoneId, Action = "ImportCreate", EntityType = nameof(AppUser), EntityId = user.Id.ToString(), Outcome = "Success", Details = "Customer created through validated CSV import." });
         }
         jobToCommit.Status = "Completed"; jobToCommit.ImportedRows = created.Count; jobToCommit.ValidRows = created.Count; jobToCommit.ErrorRows = 0;
         jobToCommit.RowResultsJson = JsonSerializer.Serialize(rows, JsonOptions);
         jobToCommit.Summary = $"sha256:{hash}; imported {created.Count} customers.";
         AddCommitAudit(actorId, zoneId, jobToCommit.Id, created.Count);
-        await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         foreach (var user in created) await passwordResetService.SendAccountSetupAsync(user.Id, ct);
         return new(200, new CustomerImportPreview(jobToCommit.Id, rows.Count, rows.Count, 0, true, rows));
     }

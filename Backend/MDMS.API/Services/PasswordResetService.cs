@@ -5,6 +5,7 @@ using MDMS.Application.Authentication;
 using MDMS.Domain.Entities;
 using MDMS.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 
 namespace MDMS.API.Services;
@@ -22,7 +23,8 @@ public sealed class PasswordResetService(
     MdmsDbContext dbContext,
     IPasswordHashService passwordHashService,
     IEmailSender emailSender,
-    IOptions<PasswordResetOptions> options) : IPasswordResetService
+    IOptions<PasswordResetOptions> options,
+    UserManager<AppUser>? userManager = null) : IPasswordResetService
 {
     private static readonly TimeSpan ResetTokenLifetime = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan SetupTokenLifetime = TimeSpan.FromHours(48);
@@ -92,9 +94,9 @@ public sealed class PasswordResetService(
 
         var wasSetup = reset.User.IsSetupPending;
         reset.UsedAtUtc = now;
-        reset.User.PasswordHash = passwordHashService.HashPassword(reset.User, newPassword);
         reset.User.IsSetupPending = false;
         reset.User.TokenVersion++;
+        reset.User.VersionStamp = Guid.NewGuid();
         var otherTokens = await dbContext.PasswordResetTokens
             .Where(item => item.UserId == reset.UserId && item.Id != reset.Id && item.UsedAtUtc == null)
             .ToListAsync(cancellationToken);
@@ -116,7 +118,19 @@ public sealed class PasswordResetService(
 
         try
         {
-            await dbContext.SaveChangesAsync(cancellationToken);
+            if (userManager is null)
+            {
+                reset.User.PasswordHash = passwordHashService.HashPassword(reset.User, newPassword);
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+            else
+            {
+                var identityToken = await userManager.GeneratePasswordResetTokenAsync(reset.User);
+                var identityReset = await userManager.ResetPasswordAsync(reset.User, identityToken, newPassword);
+                if (!identityReset.Succeeded)
+                    return new PasswordResetOutcome(false, "The new password does not meet the account policy.");
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
         }
         catch (DbUpdateConcurrencyException)
         {

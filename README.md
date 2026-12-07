@@ -52,7 +52,7 @@ MDMS is a web-based Meter Data Management System designed to manage smart electr
 
 Recent Phase 2 work adds persisted notification read actions and account notification preferences, self-service profile updates, server-side meter filtering/paging/allow-listed sorting, scoped CSV export and transactional bulk deactivation, customer CSV preview/commit with row validation and setup emails, consumption CSV/PDF downloads, and an Enterprise map with API-derived counts. SMS/email preferences are saved, but delivery is not configured.
 
-Phase 2 - Behaviour and access is in progress. The project includes JWT login/logout, password reset and account setup, role- and zone-scoped APIs, provisioning, activation, audit records, zone settings, saved profile and notification preferences, persisted notification APIs/UI, server-side meter queries, meter export/bulk deactivation, customer CSV import, report exports, and an Enterprise map. Remaining work: full ASP.NET Core Identity integration, meter CSV import, paging/editing for all administrative tables, richer period-based analytics, dynamic shared unread counts, and broader authorization, integration, and migration-upgrade tests. Public registration is disabled. End-user bills and meter readings still include preview data.
+Phase 2 - Behaviour and access is in progress. The project includes ASP.NET Core Identity with JWT login/logout, password reset and account setup, role- and zone-scoped APIs, provisioning, activation, audit records, zone settings, saved profile and notification preferences, persisted notification APIs/UI, server-side meter queries, meter export/bulk deactivation, customer CSV import, report exports, and an Enterprise map. Remaining work: meter CSV import, paging/editing for all administrative tables, richer period-based analytics, dynamic shared unread counts, and production-database migration verification. Public registration is disabled. End-user bills and meter readings still include preview data.
 
 ## Razor Pages frontend
 
@@ -120,6 +120,8 @@ Analytics are aggregated from stored meter readings and account records. The use
 Zone Admin CSV imports use `POST /api/imports/customers/preview` and `POST /api/imports/meters/preview`. Preview rows and their validation results are persisted in `ImportJobs`; commit requires the matching preview ID and the exact same CSV. Imports follow an all-or-nothing policy: the API revalidates every row inside a serializable transaction, and saves none if any row is invalid. Meter zone assignment always comes from the Zone Admin's JWT; a supplied optional `zone` CSV column is accepted only when it matches the assigned zone ID or code. Invalid rows can be downloaded from `GET /api/imports/{previewId}/errors.csv`.
 
 The repository pins the EF command-line tool. Restore it from the repository root before using EF commands:
+
+ASP.NET Core Identity uses the existing `Users` table and `AppUser` model, adds the three application roles and membership tables, and backfills username/normalized-email/security metadata without changing existing `PasswordHash` values. The existing ASP.NET Identity password hasher remains compatible; JWT stays the API authentication scheme. On startup, Identity roles and memberships are reconciled from the existing `UserRole` column. Account deactivation/reactivation, logout, password change and reset increment the token version so previously issued JWTs remain revoked.
 
 ```powershell
 dotnet tool restore

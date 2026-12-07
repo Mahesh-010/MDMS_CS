@@ -62,7 +62,22 @@ builder.Services.AddRateLimiter(options =>
 });
 
 builder.Services.AddMdmsInfrastructure(builder.Configuration);
-builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddIdentityCore<AppUser>(options =>
+    {
+        options.User.RequireUniqueEmail = true;
+        options.Password.RequiredLength = 12;
+        options.Password.RequireUppercase = true;
+        options.Password.RequireLowercase = true;
+        options.Password.RequireDigit = true;
+        options.Password.RequireNonAlphanumeric = true;
+        options.Lockout.AllowedForNewUsers = true;
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+    })
+    .AddRoles<IdentityRole<Guid>>()
+    .AddEntityFrameworkStores<MdmsDbContext>()
+    .AddDefaultTokenProviders();
+builder.Services.AddScoped<IAuthService, JwtIdentityAuthService>();
 builder.Services.AddScoped<IPasswordHashService, IdentityPasswordHashService>();
 builder.Services.AddScoped<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();

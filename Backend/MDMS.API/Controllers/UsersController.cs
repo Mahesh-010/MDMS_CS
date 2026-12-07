@@ -7,6 +7,7 @@ using MDMS.Application.Common;
 using MDMS.Domain.Entities;
 using MDMS.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,7 +18,7 @@ namespace MDMS.API.Controllers;
 [Authorize(Roles = nameof(UserRole.EnterpriseAdmin))]
 public sealed class UsersController(
     MdmsDbContext dbContext,
-    IPasswordHashService passwordHashService,
+    UserManager<AppUser> userManager,
     IPasswordResetService passwordResetService) : ControllerBase
 {
     [HttpGet]
@@ -132,13 +133,21 @@ public sealed class UsersController(
         {
             FullName = request.FullName.Trim(),
             Email = email,
+            UserName = email,
             Role = UserRole.ZoneAdmin,
             ZoneId = zoneId,
             IsSetupPending = true
         };
         var temporaryPassword = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
-        user.PasswordHash = passwordHashService.HashPassword(user, temporaryPassword);
-        dbContext.Users.Add(user);
+        var creation = await userManager.CreateAsync(user, $"Aa1!{temporaryPassword}");
+        if (!creation.Succeeded)
+            return BadRequest(new { message = "The account could not be provisioned.", errors = creation.Errors.Select(error => error.Code) });
+        var roleAssignment = await userManager.AddToRoleAsync(user, UserRole.ZoneAdmin.ToString());
+        if (!roleAssignment.Succeeded)
+        {
+            await userManager.DeleteAsync(user);
+            return StatusCode(StatusCodes.Status500InternalServerError, new { message = "The account role could not be assigned." });
+        }
         dbContext.AuditLogs.Add(new AuditLog
         {
             UserId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId) ? actorId : null,
@@ -180,6 +189,8 @@ public sealed class UsersController(
         if (user.IsActive != request.IsActive)
         {
             user.IsActive = request.IsActive;
+            user.TokenVersion++;
+            user.VersionStamp = Guid.NewGuid();
             dbContext.AuditLogs.Add(new AuditLog
             {
                 UserId = Guid.TryParse(currentUserId, out var actorId) ? actorId : null,
@@ -187,7 +198,8 @@ public sealed class UsersController(
                 EntityType = nameof(AppUser),
                 EntityId = user.Id.ToString()
             });
-            await dbContext.SaveChangesAsync(cancellationToken);
+            var update = await userManager.UpdateAsync(user);
+            if (!update.Succeeded) return Conflict(new { message = "The account changed concurrently. Refresh and try again." });
         }
 
         return Ok(new UserResponse(
@@ -213,7 +225,8 @@ public sealed class UsersController(
             return NotFound();
         }
 
-        user.PasswordHash = passwordHashService.HashPassword(user, request.Password);
+        user.TokenVersion++;
+        user.VersionStamp = Guid.NewGuid();
         dbContext.AuditLogs.Add(new AuditLog
         {
             UserId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId) ? actorId : null,
@@ -221,6 +234,10 @@ public sealed class UsersController(
             EntityType = nameof(AppUser),
             EntityId = user.Id.ToString()
         });
+        var resetToken = await userManager.GeneratePasswordResetTokenAsync(user);
+        var reset = await userManager.ResetPasswordAsync(user, resetToken, request.Password);
+        if (!reset.Succeeded)
+            return BadRequest(new { message = "The password does not meet the account policy.", errors = reset.Errors.Select(error => error.Code) });
         await dbContext.SaveChangesAsync(cancellationToken);
 
         return Ok(new UserResponse(

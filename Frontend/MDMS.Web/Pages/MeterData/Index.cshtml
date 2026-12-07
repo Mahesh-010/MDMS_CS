@@ -14,16 +14,29 @@ else if (Model.Meters.Count > 0)
         @if (Model.Series is not null)
         {
             var scale = Math.Max(1m, Model.Series.Current.Concat(Model.Series.Previous).DefaultIfEmpty().Max());
-            <div class="chart-summary"><span>Current period</span><span>Previous period</span></div>
-            <div class="meter-series-chart" role="img" aria-label="Current and previous period consumption comparison">
+            <div class="meter-series-chart" aria-label="Current and previous period consumption comparison">
+                <div class="meter-series-header"><span>DAY</span><span>CURRENT PERIOD</span><span>PREVIOUS PERIOD</span></div>
                 @for (var i = 0; i < Model.Series.Labels.Count; i++)
                 {
-                    var currentWidth = Model.Series.Current[i] / scale * 100m;
-                    var previousWidth = Model.Series.Previous[i] / scale * 100m;
-                    <div class="meter-series-row"><strong>@Model.Series.Labels[i]</strong><div><span>Current</span><div style="width:100%;background:#eef0f5;height:8px"><div style="width:@currentWidth.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%;background:#6c63ff;height:8px"></div></div><span>Previous</span><div style="width:100%;background:#eef0f5;height:8px"><div style="width:@previousWidth.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%;background:#9aa2b1;height:8px"></div></div></div></div>
+                    // A month can have more or fewer days than the preceding month.
+                    // The API's previous-period buckets may therefore be shorter than the labels.
+                    var currentValue = i < Model.Series.Current.Count ? Model.Series.Current[i] : 0m;
+                    var previousValue = i < Model.Series.Previous.Count ? Model.Series.Previous[i] : 0m;
+                    var currentWidth = currentValue / scale * 100m;
+                    var previousWidth = previousValue / scale * 100m;
+                    <div class="meter-series-row">
+                        <strong>@Model.Series.Labels[i]</strong>
+                        <div class="meter-series-value">
+                            <span class="meter-series-track"><span class="meter-series-fill meter-series-fill-current" style="width:@currentWidth.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%"></span></span>
+                            <span class="meter-series-number">@currentValue.ToString("N3")</span>
+                        </div>
+                        <div class="meter-series-value">
+                            <span class="meter-series-track"><span class="meter-series-fill meter-series-fill-previous" style="width:@previousWidth.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%"></span></span>
+                            <span class="meter-series-number">@previousValue.ToString("N3")</span>
+                        </div>
+                    </div>
                 }
             </div>
-            <div class="table-responsive"><table class="data-table"><thead><tr><th>PERIOD</th><th>CURRENT (KWH)</th><th>PREVIOUS (KWH)</th></tr></thead><tbody>@for (var i = 0; i < Model.Series.Labels.Count; i++) { <tr><td>@Model.Series.Labels[i]</td><td>@Model.Series.Current[i].ToString("N3")</td><td>@Model.Series.Previous[i].ToString("N3")</td></tr> }</tbody></table></div>
         }
     </section>
     <section class="panel recent-panel"><div class="panel-heading"><div><h2>Recent readings</h2><p>Latest recorded consumption for this meter</p></div></div>

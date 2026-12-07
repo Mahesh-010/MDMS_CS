@@ -15,6 +15,8 @@ public static class DatabaseInitializer
     {
         await using var scope = services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<MdmsDbContext>();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+        var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
         var environment = services.GetRequiredService<IHostEnvironment>();
         if (!environment.IsEnvironment("Testing"))
         {
@@ -30,6 +32,9 @@ public static class DatabaseInitializer
         {
             return;
         }
+
+        await EnsureIdentityRolesAsync(roleManager);
+        await SynchronizeIdentityAccountsAsync(dbContext, userManager);
 
         if (!await dbContext.Zones.AnyAsync(cancellationToken))
         {
@@ -70,10 +75,12 @@ public static class DatabaseInitializer
                 {
                     FullName = string.IsNullOrWhiteSpace(fullName) ? "Enterprise Administrator" : fullName.Trim(),
                     Email = normalizedEmail,
+                    UserName = normalizedEmail,
                     Role = UserRole.EnterpriseAdmin
                 };
-                admin.PasswordHash = new PasswordHasher<AppUser>().HashPassword(admin, password);
-                dbContext.Users.Add(admin);
+                var created = await userManager.CreateAsync(admin, password);
+                if (!created.Succeeded)
+                    throw new InvalidOperationException("The bootstrap administrator could not be created: " + string.Join("; ", created.Errors.Select(error => error.Code)));
             }
         }
 
@@ -84,8 +91,59 @@ public static class DatabaseInitializer
             await SampleDataSeeder.SeedAsync(dbContext, configuration, cancellationToken);
         }
 
+        await SynchronizeIdentityAccountsAsync(dbContext, userManager);
+
         await EnsureBillNotificationsAsync(dbContext, cancellationToken);
         await EnsureAdminNotificationsAsync(dbContext, cancellationToken);
+    }
+
+    private static async Task EnsureIdentityRolesAsync(RoleManager<IdentityRole<Guid>> roles)
+    {
+        foreach (var roleName in Enum.GetNames<UserRole>())
+        {
+            if (await roles.RoleExistsAsync(roleName)) continue;
+            var result = await roles.CreateAsync(new IdentityRole<Guid>(roleName));
+            if (!result.Succeeded)
+                throw new InvalidOperationException($"The Identity role '{roleName}' could not be created: " + string.Join("; ", result.Errors.Select(error => error.Code)));
+        }
+    }
+
+    private static async Task SynchronizeIdentityAccountsAsync(MdmsDbContext dbContext, UserManager<AppUser> users)
+    {
+        var accounts = await dbContext.Users.ToListAsync();
+        foreach (var user in accounts)
+        {
+            var needsIdentityFields = string.IsNullOrWhiteSpace(user.UserName)
+                || string.IsNullOrWhiteSpace(user.NormalizedUserName)
+                || string.IsNullOrWhiteSpace(user.NormalizedEmail)
+                || string.IsNullOrWhiteSpace(user.SecurityStamp)
+                || string.IsNullOrWhiteSpace(user.ConcurrencyStamp);
+            if (needsIdentityFields)
+            {
+                user.UserName ??= user.Email;
+                if (string.IsNullOrWhiteSpace(user.UserName)) user.UserName = user.Email;
+                user.SecurityStamp ??= Guid.NewGuid().ToString("N");
+                user.ConcurrencyStamp ??= Guid.NewGuid().ToString("N");
+                var updated = await users.UpdateAsync(user);
+                if (!updated.Succeeded)
+                    throw new InvalidOperationException($"Identity metadata for account {user.Id} could not be initialized: " + string.Join("; ", updated.Errors.Select(error => error.Code)));
+            }
+
+            var expectedRole = user.Role.ToString();
+            var assignedRoles = await users.GetRolesAsync(user);
+            foreach (var staleRole in assignedRoles.Where(role => !string.Equals(role, expectedRole, StringComparison.Ordinal)))
+            {
+                var removed = await users.RemoveFromRoleAsync(user, staleRole);
+                if (!removed.Succeeded)
+                    throw new InvalidOperationException($"A stale Identity role could not be removed from account {user.Id}.");
+            }
+            if (!assignedRoles.Contains(expectedRole, StringComparer.Ordinal))
+            {
+                var added = await users.AddToRoleAsync(user, expectedRole);
+                if (!added.Succeeded)
+                    throw new InvalidOperationException($"Identity role '{expectedRole}' could not be assigned to account {user.Id}.");
+            }
+        }
     }
 
     private static async Task EnsureAdminNotificationsAsync(MdmsDbContext dbContext, CancellationToken cancellationToken)

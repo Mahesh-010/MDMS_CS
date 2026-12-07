@@ -17,11 +17,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace MDMS.Tests;
 
+[Collection("API integration")]
 public sealed class ApiSecurityTests : IAsyncLifetime
 {
     private const string SigningKey = "test-signing-key-at-least-32-bytes-long!!";
@@ -313,6 +315,7 @@ public sealed class ApiSecurityTests : IAsyncLifetime
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Testing");
+            builder.ConfigureLogging(logging => logging.ClearProviders());
             builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:MDMS"] = "Host=localhost;Database=mdms_tests;Username=test;Password=test",

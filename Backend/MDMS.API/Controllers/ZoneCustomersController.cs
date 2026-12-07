@@ -7,6 +7,7 @@ using MDMS.Application.Common;
 using MDMS.Domain.Entities;
 using MDMS.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,7 +19,8 @@ namespace MDMS.API.Controllers;
 public sealed class ZoneCustomersController(
     MdmsDbContext dbContext,
     IPasswordHashService passwordHashService,
-    IPasswordResetService passwordResetService) : ControllerBase
+    IPasswordResetService passwordResetService,
+    UserManager<AppUser>? userManager = null) : ControllerBase
 {
     [HttpPost]
     [ProducesResponseType<ZoneCustomerResponse>(StatusCodes.Status201Created)]
@@ -52,14 +54,29 @@ public sealed class ZoneCustomersController(
         {
             FullName = request.FullName.Trim(),
             Email = email,
+            UserName = email,
             Role = UserRole.EndUser,
             ZoneId = zoneId,
             IsSetupPending = true
         };
         var temporaryPassword = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
-        customer.PasswordHash = passwordHashService.HashPassword(customer, temporaryPassword);
-
-        dbContext.Users.Add(customer);
+        if (userManager is null)
+        {
+            customer.PasswordHash = passwordHashService.HashPassword(customer, $"Aa1!{temporaryPassword}");
+            dbContext.Users.Add(customer);
+        }
+        else
+        {
+            var creation = await userManager.CreateAsync(customer, $"Aa1!{temporaryPassword}");
+            if (!creation.Succeeded)
+                return BadRequest(new { message = "The customer account could not be provisioned." });
+            var roleAssignment = await userManager.AddToRoleAsync(customer, UserRole.EndUser.ToString());
+            if (!roleAssignment.Succeeded)
+            {
+                await userManager.DeleteAsync(customer);
+                return StatusCode(StatusCodes.Status500InternalServerError, new { message = "The customer role could not be assigned." });
+            }
+        }
         dbContext.AuditLogs.Add(new AuditLog
         {
             UserId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId) ? actorId : null,
@@ -220,6 +237,8 @@ public sealed class ZoneCustomersController(
         if (customer.IsActive != request.IsActive)
         {
             customer.IsActive = request.IsActive;
+            customer.TokenVersion++;
+            customer.VersionStamp = Guid.NewGuid();
             dbContext.AuditLogs.Add(new AuditLog
             {
                 UserId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId) ? actorId : null,
@@ -227,7 +246,13 @@ public sealed class ZoneCustomersController(
                 EntityType = nameof(AppUser),
                 EntityId = customer.Id.ToString()
             });
-            await dbContext.SaveChangesAsync(cancellationToken);
+            if (userManager is null)
+                await dbContext.SaveChangesAsync(cancellationToken);
+            else
+            {
+                var update = await userManager.UpdateAsync(customer);
+                if (!update.Succeeded) return Conflict(new { message = "The customer changed concurrently. Refresh and try again." });
+            }
         }
 
         return Ok(await dbContext.Users
