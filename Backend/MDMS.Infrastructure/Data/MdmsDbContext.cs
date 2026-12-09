@@ -21,6 +21,7 @@ public sealed class MdmsDbContext(DbContextOptions<MdmsDbContext> options)
     public DbSet<UserNotificationPreferences> UserNotificationPreferences => Set<UserNotificationPreferences>();
     public DbSet<EnterpriseSettings> EnterpriseSettings => Set<EnterpriseSettings>();
     public DbSet<ImportJob> ImportJobs => Set<ImportJob>();
+    public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -110,6 +111,17 @@ public sealed class MdmsDbContext(DbContextOptions<MdmsDbContext> options)
                 .WithMany(bill => bill.Days)
                 .HasForeignKey(day => day.BillId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PaymentTransaction>(entity =>
+        {
+            entity.HasIndex(payment => payment.ReferenceNumber).IsUnique();
+            entity.HasIndex(payment => new { payment.BillId, payment.Status });
+            entity.Property(payment => payment.ReferenceNumber).HasMaxLength(64).IsRequired();
+            entity.Property(payment => payment.AmountInr).HasPrecision(12, 2);
+            entity.Property(payment => payment.Method).HasMaxLength(32).IsRequired();
+            entity.Property(payment => payment.Status).HasMaxLength(32).IsRequired();
+            entity.HasOne(payment => payment.Bill).WithMany().HasForeignKey(payment => payment.BillId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<MeterAlert>(entity =>

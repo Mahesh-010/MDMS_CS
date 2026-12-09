@@ -8,6 +8,8 @@ public interface IBillsApiClient
     Task<PagedResponse<BillRow>> GetBillsAsync(string? status, string? search, string sortBy, string sortDirection, int page, CancellationToken cancellationToken);
     Task<BillDetailRow> GetBillDetailsAsync(Guid id, CancellationToken cancellationToken);
     Task<ApiFileDownload> GetBillPdfAsync(Guid id, CancellationToken cancellationToken);
+    Task<PaymentRow> PayMockAsync(Guid id, string method, CancellationToken cancellationToken);
+    Task<IReadOnlyList<PaymentRow>> GetPaymentsAsync(Guid id, CancellationToken cancellationToken);
 }
 
 public sealed class BillsApiClient(HttpClient httpClient) : IBillsApiClient
@@ -51,6 +53,21 @@ public sealed class BillsApiClient(HttpClient httpClient) : IBillsApiClient
             response.Dispose();
             throw;
         }
+    }
+
+    public async Task<PaymentRow> PayMockAsync(Guid id, string method, CancellationToken cancellationToken)
+    {
+        using var response = await httpClient.PostAsJsonAsync($"api/bills/{id:D}/payments/mock", new { method }, cancellationToken);
+        await ApiResponseReader.EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<PaymentRow>(JsonOptions, cancellationToken)
+            ?? throw new InvalidDataException("The API returned an empty payment response.");
+    }
+
+    public async Task<IReadOnlyList<PaymentRow>> GetPaymentsAsync(Guid id, CancellationToken cancellationToken)
+    {
+        using var response = await httpClient.GetAsync($"api/bills/{id:D}/payments", cancellationToken);
+        await ApiResponseReader.EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<IReadOnlyList<PaymentRow>>(JsonOptions, cancellationToken) ?? [];
     }
 }
 
@@ -110,3 +127,4 @@ public sealed record BillRow(
 
 public sealed record BillDetailRow(BillRow Bill, decimal TotalKwh, IReadOnlyList<BillDayRow> Days);
 public sealed record BillDayRow(DateOnly Date, decimal Reading, decimal ConsumptionKwh, decimal CostInr);
+public sealed record PaymentRow(Guid Id, string ReferenceNumber, decimal AmountInr, string Method, string Status, DateTimeOffset CreatedAtUtc, string BillStatus);

@@ -133,6 +133,54 @@ public sealed class BillsController(MdmsDbContext dbContext) : ControllerBase
         return Ok(new BillDetailResponse(bill, days.Sum(day => day.ConsumptionKwh), days));
     }
 
+    [HttpPost("{id:guid}/payments/mock")]
+    public async Task<ActionResult<PaymentResponse>> PayMock(Guid id, MockPaymentRequest request, CancellationToken cancellationToken)
+    {
+        if (!User.IsInRole(nameof(UserRole.EndUser))) return Forbid();
+        if (request.Method is not ("UPI" or "Card" or "Net Banking"))
+            return BadRequest(new { message = "Choose UPI, Card, or Net Banking." });
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var ownerId)) return Unauthorized();
+
+        var bill = await dbContext.Bills.SingleOrDefaultAsync(item => item.Id == id && item.Meter.OwnerId == ownerId, cancellationToken);
+        if (bill is null) return NotFound();
+        if (bill.Status == "Paid") return Conflict(new { message = "This bill has already been paid." });
+
+        var transaction = new PaymentTransaction
+        {
+            BillId = bill.Id,
+            AmountInr = bill.AmountInr,
+            Method = request.Method,
+            Status = request.SimulateFailure ? "Failed" : "Succeeded",
+            ReferenceNumber = $"MOCK-{Guid.NewGuid():N}"[..18].ToUpperInvariant()
+        };
+        dbContext.PaymentTransactions.Add(transaction);
+        if (!request.SimulateFailure)
+        {
+            bill.Status = "Paid";
+            bill.PaidOn = DateOnly.FromDateTime(DateTime.UtcNow);
+        }
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return Ok(new PaymentResponse(transaction.Id, transaction.ReferenceNumber, transaction.AmountInr,
+            transaction.Method, transaction.Status, transaction.CreatedAtUtc, bill.Status));
+    }
+
+    [HttpGet("{id:guid}/payments")]
+    public async Task<ActionResult<IReadOnlyList<PaymentResponse>>> GetPayments(Guid id, CancellationToken cancellationToken)
+    {
+        if (!User.IsInRole(nameof(UserRole.EndUser))) return Forbid();
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var ownerId)) return Unauthorized();
+        var allowed = await ApplyUserScope(dbContext.Bills.AsNoTracking())
+            .AnyAsync(bill => bill.Id == id && bill.Meter.OwnerId == ownerId, cancellationToken);
+        if (!allowed) return NotFound();
+        var payments = await dbContext.PaymentTransactions.AsNoTracking()
+            .Where(payment => payment.BillId == id)
+            .OrderByDescending(payment => payment.CreatedAtUtc)
+            .Select(payment => new PaymentResponse(payment.Id, payment.ReferenceNumber, payment.AmountInr,
+                payment.Method, payment.Status, payment.CreatedAtUtc, payment.Bill.Status))
+            .ToListAsync(cancellationToken);
+        return Ok(payments);
+    }
+
     [HttpGet("{id:guid}/pdf")]
     public async Task<IActionResult> DownloadPdf(Guid id, CancellationToken ct)
     {
@@ -238,3 +286,10 @@ public sealed record BillResponse(
 
 public sealed record BillDayResponse(DateOnly Date, decimal Reading, decimal ConsumptionKwh, decimal CostInr);
 public sealed record BillDetailResponse(BillResponse Bill, decimal TotalKwh, IReadOnlyList<BillDayResponse> Days);
+
+/// <summary>Request for an internal simulated bill payment.</summary>
+public sealed record MockPaymentRequest(string Method, bool SimulateFailure = false);
+
+/// <summary>Represents a simulated payment result.</summary>
+public sealed record PaymentResponse(Guid Id, string ReferenceNumber, decimal AmountInr, string Method,
+    string Status, DateTimeOffset CreatedAtUtc, string BillStatus);
