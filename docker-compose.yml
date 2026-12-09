@@ -35,6 +35,11 @@ services:
       ConnectionStrings__MDMS: Host=postgres;Port=5432;Database=mdms;Username=postgres;Password=postgres
       ConnectionStrings__MDMS_MIGRATIONS: Host=postgres;Port=5432;Database=mdms;Username=postgres;Password=postgres
       Jwt__SigningKey: docker-development-signing-key-change-me-32-bytes
+      BootstrapAdmin__Email: enterprise.admin@mdms-demo.example.com
+      BootstrapAdmin__Password: Mdms.Admin!2026DemoZone
+      BootstrapAdmin__FullName: Enterprise Admin
+      SampleData__Enabled: "true"
+      SampleData__CustomerPassword: Mdms.Customer!2026Demo
       PasswordReset__ResetPageUrl: http://localhost:5081/Auth/ResetPassword
       RabbitMq__ConnectionString: amqp://guest:guest@rabbitmq:5672/
     depends_on:
