@@ -458,6 +458,43 @@ namespace MDMS.Infrastructure.Data.Migrations
                     b.ToTable("Alerts");
                 });
 
+            modelBuilder.Entity("MDMS.Domain.Entities.MeterCommand", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Command")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("MeterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("RequestedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RequestedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RequestedByUserId");
+
+                    b.HasIndex("MeterId", "RequestedAtUtc");
+
+                    b.ToTable("MeterCommands");
+                });
+
             modelBuilder.Entity("MDMS.Domain.Entities.MeterReading", b =>
                 {
                     b.Property<Guid>("Id")
@@ -951,6 +988,25 @@ namespace MDMS.Infrastructure.Data.Migrations
                     b.Navigation("Meter");
 
                     b.Navigation("Zone");
+                });
+
+            modelBuilder.Entity("MDMS.Domain.Entities.MeterCommand", b =>
+                {
+                    b.HasOne("MDMS.Domain.Entities.Meter", "Meter")
+                        .WithMany()
+                        .HasForeignKey("MeterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MDMS.Domain.Entities.AppUser", "RequestedByUser")
+                        .WithMany()
+                        .HasForeignKey("RequestedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Meter");
+
+                    b.Navigation("RequestedByUser");
                 });
 
             modelBuilder.Entity("MDMS.Domain.Entities.MeterReading", b =>

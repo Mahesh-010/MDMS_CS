@@ -22,6 +22,7 @@ public sealed class MdmsDbContext(DbContextOptions<MdmsDbContext> options)
     public DbSet<EnterpriseSettings> EnterpriseSettings => Set<EnterpriseSettings>();
     public DbSet<ImportJob> ImportJobs => Set<ImportJob>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
+    public DbSet<MeterCommand> MeterCommands => Set<MeterCommand>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -122,6 +123,15 @@ public sealed class MdmsDbContext(DbContextOptions<MdmsDbContext> options)
             entity.Property(payment => payment.Method).HasMaxLength(32).IsRequired();
             entity.Property(payment => payment.Status).HasMaxLength(32).IsRequired();
             entity.HasOne(payment => payment.Bill).WithMany().HasForeignKey(payment => payment.BillId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MeterCommand>(entity =>
+        {
+            entity.HasIndex(command => new { command.MeterId, command.RequestedAtUtc });
+            entity.Property(command => command.Command).HasMaxLength(32).IsRequired();
+            entity.Property(command => command.Status).HasMaxLength(32).IsRequired();
+            entity.HasOne(command => command.Meter).WithMany().HasForeignKey(command => command.MeterId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(command => command.RequestedByUser).WithMany().HasForeignKey(command => command.RequestedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<MeterAlert>(entity =>
