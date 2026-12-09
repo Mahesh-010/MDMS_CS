@@ -1,0 +1,25 @@
+@baseUrl = http://localhost:5235
+@meterId = 00000000-0000-0000-0000-000000000000
+
+### Generate a bill from persisted readings
+POST {{baseUrl}}/api/billing/generate
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "meterId": "{{meterId}}",
+  "periodStart": "2026-01-01",
+  "periodEnd": "2026-01-31",
+  "dueDate": "2026-02-15"
+}
+
+### Duplicate generation returns 409 Conflict
+POST {{baseUrl}}/api/billing/generate
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "meterId": "{{meterId}}",
+  "periodStart": "2026-01-01",
+  "periodEnd": "2026-01-31"
+}
