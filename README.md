@@ -145,4 +145,4 @@ docker compose up --build
 
 The web app is available at `http://localhost:5081`, the API at `http://localhost:5235`, and RabbitMQ management at `http://localhost:15672` using `guest` / `guest`. Compose uses development-only PostgreSQL and JWT values; replace them before any shared deployment.
 
-Phase 3 endpoints include `POST /api/bills/{id}/payments/mock`, `GET /api/bills/{id}/payments`, `POST /api/alerts/high-consumption/evaluate`, `POST /api/meters/bulk-commands`, and `GET /api/meters/commands/{commandId}`.
+Phase 3 endpoints include `POST /api/bills/{id}/payments/mock`, `GET /api/bills/{id}/payments`, `POST /api/alerts/high-consumption/evaluate`, `POST /api/meters/bulk-commands` (Ping Meter or Request Latest Reading), `GET /api/meters/bulk-commands/{requestId}`, and `GET /api/meters/commands/{commandId}`.

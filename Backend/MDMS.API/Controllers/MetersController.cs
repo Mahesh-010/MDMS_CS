@@ -75,26 +75,45 @@ public sealed class MetersController(MdmsDbContext dbContext, IMeterCommandPubli
         var ids = request.MeterIds.Distinct().ToArray();
         if (ids.Length == 0 || ids.Length > 100)
             return BadRequest(new { message = "Select between 1 and 100 meters." });
-        if (request.Command is not ("Sync" or "Disconnect" or "Reconnect"))
-            return BadRequest(new { message = "Choose Sync, Disconnect, or Reconnect." });
+        if (request.Command is not ("Ping Meter" or "Request Latest Reading"))
+            return BadRequest(new { message = "Choose Ping Meter or Request Latest Reading." });
         if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId))
             return Unauthorized();
 
         var meters = await ApplyZoneScope(dbContext.Meters).Where(meter => ids.Contains(meter.Id)).ToListAsync(ct);
         if (meters.Count != ids.Length) return Forbid();
+        var batch = new BulkCommandRequest { RequestedByUserId = actorId, Command = request.Command, TotalCommands = meters.Count };
+        dbContext.BulkCommandRequests.Add(batch);
         var commands = meters.Select(meter => new MeterCommand
         {
             MeterId = meter.Id,
             RequestedByUserId = actorId,
+            BulkCommandRequestId = batch.Id,
             Command = request.Command
         }).ToArray();
         dbContext.MeterCommands.AddRange(commands);
+        await dbContext.SaveChangesAsync(ct);
+        batch.Status = "Queued";
         await dbContext.SaveChangesAsync(ct);
         foreach (var command in commands)
         {
             await commandPublisher.PublishAsync(new MeterCommandMessage(command.Id, command.MeterId, command.Command), ct);
         }
-        return Accepted(new BulkMeterCommandResponse(commands.Length, commands.Select(command => command.Id).ToArray()));
+        return Accepted(new BulkMeterCommandResponse(batch.Id, commands.Length, commands.Select(command => command.Id).ToArray()));
+    }
+
+    [HttpGet("bulk-commands/{requestId:guid}")]
+    public async Task<ActionResult<BulkCommandRequestResponse>> GetBulkCommandRequest(Guid requestId, CancellationToken ct)
+    {
+        var result = await dbContext.BulkCommandRequests.AsNoTracking().Where(request => request.Id == requestId)
+            .Where(request => request.Commands.All(command => ApplyZoneScope(dbContext.Meters).Any(meter => meter.Id == command.MeterId)))
+            .Select(request => new BulkCommandRequestResponse(request.Id, request.Command, request.Status,
+                request.TotalCommands, request.SucceededCommands, request.FailedCommands, request.RequestedAtUtc,
+                request.CompletedAtUtc, request.Commands.OrderBy(command => command.Meter.SerialNumber).Select(command =>
+                    new MeterCommandResponse(command.Id, command.MeterId, command.Meter.SerialNumber, command.Command,
+                        command.Status, command.RequestedAtUtc, command.CompletedAtUtc, command.ErrorMessage)).ToArray()))
+            .SingleOrDefaultAsync(ct);
+        return result is null ? NotFound() : Ok(result);
     }
 
     [HttpGet("commands/{commandId:guid}")]
@@ -104,7 +123,7 @@ public sealed class MetersController(MdmsDbContext dbContext, IMeterCommandPubli
             .Where(item => item.Id == commandId)
             .Where(item => ApplyZoneScope(dbContext.Meters).Any(meter => meter.Id == item.MeterId))
             .Select(item => new MeterCommandResponse(item.Id, item.MeterId, item.Meter.SerialNumber,
-                item.Command, item.Status, item.RequestedAtUtc, item.CompletedAtUtc))
+                item.Command, item.Status, item.RequestedAtUtc, item.CompletedAtUtc, item.ErrorMessage))
             .SingleOrDefaultAsync(ct);
         return command is null ? NotFound() : Ok(command);
     }
@@ -439,15 +458,19 @@ public sealed record BulkMeterDeactivationResponse(int Requested, int Deactivate
 public sealed record BulkMeterCommandRequest
 {
     [Required, MinLength(1), MaxLength(100)] public IReadOnlyList<Guid> MeterIds { get; init; } = [];
-    [Required, StringLength(32)] public string Command { get; init; } = "Sync";
+    [Required, StringLength(64)] public string Command { get; init; } = "Ping Meter";
 }
 
 /// <summary>Represents a batch of queued meter commands.</summary>
-public sealed record BulkMeterCommandResponse(int Queued, IReadOnlyList<Guid> CommandIds);
+public sealed record BulkMeterCommandResponse(Guid RequestId, int Queued, IReadOnlyList<Guid> CommandIds);
 
 /// <summary>Represents the current state of a meter command.</summary>
 public sealed record MeterCommandResponse(Guid Id, Guid MeterId, string MeterSerialNumber, string Command,
-    string Status, DateTimeOffset RequestedAtUtc, DateTimeOffset? CompletedAtUtc);
+    string Status, DateTimeOffset RequestedAtUtc, DateTimeOffset? CompletedAtUtc, string? ErrorMessage);
+
+public sealed record BulkCommandRequestResponse(Guid Id, string Command, string Status, int TotalCommands,
+    int SucceededCommands, int FailedCommands, DateTimeOffset RequestedAtUtc, DateTimeOffset? CompletedAtUtc,
+    IReadOnlyList<MeterCommandResponse> Commands);
 
 public sealed class CreateMeterRequest
 {

@@ -250,6 +250,49 @@ namespace MDMS.Infrastructure.Data.Migrations
                     b.ToTable("BillDays");
                 });
 
+            modelBuilder.Entity("MDMS.Domain.Entities.BulkCommandRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Command")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("FailedCommands")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("RequestedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RequestedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int>("SucceededCommands")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TotalCommands")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RequestedAtUtc");
+
+                    b.HasIndex("RequestedByUserId");
+
+                    b.ToTable("BulkCommandRequests");
+                });
+
             modelBuilder.Entity("MDMS.Domain.Entities.EnterpriseSettings", b =>
                 {
                     b.Property<Guid>("Id")
@@ -464,6 +507,12 @@ namespace MDMS.Infrastructure.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("BulkCommandRequestId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Command")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -471,6 +520,10 @@ namespace MDMS.Infrastructure.Data.Migrations
 
                     b.Property<DateTimeOffset?>("CompletedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<Guid>("MeterId")
                         .HasColumnType("uuid");
@@ -487,6 +540,8 @@ namespace MDMS.Infrastructure.Data.Migrations
                         .HasColumnType("character varying(32)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BulkCommandRequestId");
 
                     b.HasIndex("RequestedByUserId");
 
@@ -936,6 +991,17 @@ namespace MDMS.Infrastructure.Data.Migrations
                     b.Navigation("Bill");
                 });
 
+            modelBuilder.Entity("MDMS.Domain.Entities.BulkCommandRequest", b =>
+                {
+                    b.HasOne("MDMS.Domain.Entities.AppUser", "RequestedByUser")
+                        .WithMany()
+                        .HasForeignKey("RequestedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("RequestedByUser");
+                });
+
             modelBuilder.Entity("MDMS.Domain.Entities.ImportJob", b =>
                 {
                     b.HasOne("MDMS.Domain.Entities.AppUser", "User")
@@ -992,6 +1058,12 @@ namespace MDMS.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("MDMS.Domain.Entities.MeterCommand", b =>
                 {
+                    b.HasOne("MDMS.Domain.Entities.BulkCommandRequest", "BulkCommandRequest")
+                        .WithMany("Commands")
+                        .HasForeignKey("BulkCommandRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("MDMS.Domain.Entities.Meter", "Meter")
                         .WithMany()
                         .HasForeignKey("MeterId")
@@ -1003,6 +1075,8 @@ namespace MDMS.Infrastructure.Data.Migrations
                         .HasForeignKey("RequestedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("BulkCommandRequest");
 
                     b.Navigation("Meter");
 
@@ -1138,6 +1212,11 @@ namespace MDMS.Infrastructure.Data.Migrations
             modelBuilder.Entity("MDMS.Domain.Entities.Bill", b =>
                 {
                     b.Navigation("Days");
+                });
+
+            modelBuilder.Entity("MDMS.Domain.Entities.BulkCommandRequest", b =>
+                {
+                    b.Navigation("Commands");
                 });
 
             modelBuilder.Entity("MDMS.Domain.Entities.Meter", b =>

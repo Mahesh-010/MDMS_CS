@@ -30,6 +30,23 @@ else
     <input type="hidden" name="currentPage" value="@Model.CurrentPage" />
     <button class="button button-outline" type="submit" data-saving-label="Deactivating…" disabled="@(Model.Meters.Count == 0)">Deactivate selected</button>
 </form>
+<form method="post" asp-page-handler="QueueCommand" id="bulk-command-form" class="filter-form">
+    <input type="hidden" name="search" value="@Model.Search" /><input type="hidden" name="status" value="@Model.Status" /><input type="hidden" name="currentPage" value="@Model.CurrentPage" />
+    <select name="command" class="select-control" aria-label="Meter command"><option>Ping Meter</option><option>Request Latest Reading</option></select>
+    <button class="button button-outline" type="submit" disabled="@(Model.Meters.Count == 0)">Run command on selected</button>
+</form>
+<script>
+document.getElementById('bulk-command-form')?.addEventListener('submit', function () {
+    this.querySelectorAll('input[data-command-selection]').forEach(x => x.remove());
+    document.querySelectorAll('#bulk-deactivate-form input[name="meterIds"]:checked').forEach(x => {
+        const hidden = document.createElement('input'); hidden.type = 'hidden'; hidden.name = 'meterIds'; hidden.value = x.value; hidden.dataset.commandSelection = 'true'; this.appendChild(hidden);
+    });
+});
+</script>
+@if (Model.BulkRequest is not null)
+{
+    <section class="panel settings-panel" aria-live="polite"><h2>Bulk command request</h2><p>@Model.BulkRequest.Command — @Model.BulkRequest.Status (@Model.BulkRequest.SucceededCommands/@Model.BulkRequest.TotalCommands succeeded)</p><table class="data-table"><thead><tr><th>Meter</th><th>Status</th><th>Updated</th></tr></thead><tbody>@foreach (var command in Model.BulkRequest.Commands) { <tr><td>@command.MeterSerialNumber</td><td>@command.Status</td><td>@(command.CompletedAtUtc?.ToLocalTime().ToString("g") ?? "Waiting")</td></tr> }</tbody></table></section>
+}
 <section class="panel bills-panel">
     <div class="panel-heading"><div><h2>Zone meters</h2><p>@(Model.PageError is null ? $"{Model.TotalCount} meter records" : "Meter records unavailable")</p></div>
         <form method="get" class="filter-form">
