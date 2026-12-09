@@ -15,7 +15,7 @@
 }
 else
 {
-    <div class="demo-banner"><span aria-hidden="true">ⓘ</span> Usage totals are aggregated from recorded meter readings in the MDMS database.</div>
+    <div class="demo-banner"><lucide-icon name="info" size="16"></lucide-icon> Usage totals are aggregated from recorded meter readings in the MDMS database.</div>
 }
 <section class="panel consumption-panel">
     <div class="panel-heading">
@@ -34,8 +34,8 @@ else
             </select>
             <label class="visually-hidden" for="period-filter">Date range</label>
             <input type="hidden" name="period" value="@Model.Period" />
-            <label class="visually-hidden" for="from-date">From date</label><input type="date" id="from-date" name="from" value="@Model.From.ToString("yyyy-MM-dd")" />
-            <label class="visually-hidden" for="to-date">To date</label><input type="date" id="to-date" name="to" value="@Model.To.ToString("yyyy-MM-dd")" />
+            <label class="visually-hidden" for="from-date">From date</label><input type="date" id="from-date" name="from" value="@Model.From.ToString("yyyy-MM-dd")" class="date-input" />
+            <label class="visually-hidden" for="to-date">To date</label><input type="date" id="to-date" name="to" value="@Model.To.ToString("yyyy-MM-dd")" class="date-input" />
             <button type="submit" class="button button-outline">Apply</button>
         </form>
     </div>

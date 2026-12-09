@@ -8,7 +8,7 @@
 }
 <div class="page-heading">
     @await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ZONE OPERATIONS", "Meter management", $"Meters and latest readings in {Model.ZoneName}."))
-    <a class="button button-primary" asp-page="/Zone/Meters" asp-route-add="true" asp-fragment="add-meter">＋ Add meter</a>
+    <a class="button button-primary" asp-page="/Zone/Meters" asp-route-add="true" asp-fragment="add-meter"><lucide-icon name="plus" size="16"></lucide-icon> Add meter</a>
 </div>
 <p><a class="button button-outline" asp-page-handler="ExportCsv" asp-route-search="@Model.Search" asp-route-status="@Model.Status">Export filtered CSV</a></p>
 @if (Model.PageError is not null)
@@ -17,7 +17,7 @@
 }
 else
 {
-    <div class="demo-banner"><span aria-hidden="true">ⓘ</span> Meter records are loaded from MDMS. Changes are saved to the database.</div>
+    <div class="demo-banner"><lucide-icon name="info" size="16"></lucide-icon> Meter records are loaded from MDMS. Changes are saved to the database.</div>
 }
 @if (Model.SuccessNotice is not null) { <div class="success-banner" role="status">@Model.SuccessNotice</div> }
 @if (Model.PageError is not null && Model.ModelState.ErrorCount > 0) { <div class="field-error" role="alert">@Model.PageError</div> }
@@ -71,7 +71,7 @@ document.getElementById('bulk-command-form')?.addEventListener('submit', functio
             var lastReading = meter.LatestConsumptionKwh is decimal consumption ? $"{consumption:N1} kWh" : "—";
             var readAt = meter.LastReadAtUtc?.ToOffset(TimeSpan.FromMinutes(330)).ToString("dd MMM yyyy, HH:mm") ?? "No reading";
             <tr><td><input type="checkbox" name="meterIds" value="@meter.Id" form="bulk-deactivate-form" data-selection="meter-selection" aria-label="Select @meter.SerialNumber for deactivation" disabled="@(meter.Status == "Deactivated")" /></td><td><strong>@meter.SerialNumber</strong></td><td>@meter.OwnerName</td><td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", meter.Status)</td><td class="amount-cell">@lastReading</td><td>@readAt</td><td>
-                <details class="action-menu"><summary aria-label="Actions for @meter.SerialNumber">•••</summary><div>
+                <details class="action-menu"><summary aria-label="Actions for @meter.SerialNumber"><lucide-icon name="ellipsis" size="18"></lucide-icon></summary><div>
                     <a asp-page="/Zone/MeterDetails" asp-route-id="@meter.Id">View details</a>
                     <a asp-page="/Zone/Meters" asp-route-editId="@meter.Id" asp-fragment="edit-meter">Edit details</a>
                     <form method="post" asp-page-handler="UpdateStatus" asp-route-id="@meter.Id"
@@ -93,9 +93,9 @@ document.getElementById('bulk-command-form')?.addEventListener('submit', functio
         <nav class="pagination-bar" aria-label="Meter pages">
             <span>Showing @firstResult–@lastResult of @Model.TotalCount meters</span>
             <div class="pagination-controls">
-                <a class="page-button @(Model.CurrentPage == 1 ? "disabled" : "")" asp-page="/Zone/Meters" asp-route-search="@Model.Search" asp-route-status="@Model.Status" asp-route-currentPage="@(Model.CurrentPage - 1)" aria-label="Previous page">‹</a>
+                <a class="page-button @(Model.CurrentPage == 1 ? "disabled" : "")" asp-page="/Zone/Meters" asp-route-search="@Model.Search" asp-route-status="@Model.Status" asp-route-currentPage="@(Model.CurrentPage - 1)" aria-label="Previous page"><lucide-icon name="chevron-left" size="16"></lucide-icon></a>
                 <span class="page-number">@Model.CurrentPage</span>
-                <a class="page-button @(Model.CurrentPage == Model.TotalPages ? "disabled" : "")" asp-page="/Zone/Meters" asp-route-search="@Model.Search" asp-route-status="@Model.Status" asp-route-currentPage="@(Model.CurrentPage + 1)" aria-label="Next page">›</a>
+                <a class="page-button @(Model.CurrentPage == Model.TotalPages ? "disabled" : "")" asp-page="/Zone/Meters" asp-route-search="@Model.Search" asp-route-status="@Model.Status" asp-route-currentPage="@(Model.CurrentPage + 1)" aria-label="Next page"><lucide-icon name="chevron-right" size="16"></lucide-icon></a>
             </div>
         </nav>
     }

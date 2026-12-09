@@ -4,7 +4,7 @@
     ViewData["Title"] = "Notifications";
     ViewData["Section"] = "Notifications";
 }
-<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("STAY IN THE LOOP", "Notifications", "Important updates about your account and energy use."))<a class="text-link" asp-page="/Profile/Index">Manage preferences <span aria-hidden="true">→</span></a></div>
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("STAY IN THE LOOP", "Notifications", "Important updates about your account and energy use."))<a class="text-link" asp-page="/Profile/Index">Manage preferences <lucide-icon name="arrow-right" size="14"></lucide-icon></a></div>
 @if (Model.PageError is not null) { <div class="alert alert-warning" role="alert">@Model.PageError</div> }
 @if (Model.SuccessNotice is not null) { <div class="alert alert-success" role="status">@Model.SuccessNotice</div> }
 <section class="panel notification-panel">
@@ -14,7 +14,8 @@
     {
         <div class="notification-list">@foreach (var notification in Model.Notifications)
         {
-            <article class="notification-item @(notification.IsRead ? "" : "unread")"><span class="notification-symbol">@(notification.Type == "Billing" ? "₹" : notification.Type == "Usage" ? "⌁" : "▣")</span><div class="notification-copy"><div class="notification-title"><strong>@notification.Title</strong>@if (!notification.IsRead) { <span class="unread-dot"></span> }</div><p>@notification.Message</p><small>@notification.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy · h:mm tt")</small></div><span class="notification-category">@notification.Type</span>@if (!notification.IsRead) { <form method="post" asp-page-handler="MarkRead"><input type="hidden" name="id" value="@notification.Id" /><input type="hidden" name="filter" value="@Model.Filter" /><button class="button button-outline" type="submit">Mark as read</button></form> }</article>
+            var iconName = notification.Type switch { "Billing" => "indian-rupee", "Usage" => "activity", _ => "info" };
+            <article class="notification-item @(notification.IsRead ? "" : "unread")"><span class="notification-symbol"><lucide-icon name="@iconName" size="16"></lucide-icon></span><div class="notification-copy"><div class="notification-title"><strong>@notification.Title</strong>@if (!notification.IsRead) { <span class="unread-dot"></span> }</div><p>@notification.Message</p><small>@notification.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy · h:mm tt")</small></div><span class="notification-category">@notification.Type</span>@if (!notification.IsRead) { <form method="post" asp-page-handler="MarkRead"><input type="hidden" name="id" value="@notification.Id" /><input type="hidden" name="filter" value="@Model.Filter" /><button class="button button-outline" type="submit">Mark as read</button></form> }</article>
         }</div>
     }
 </section>

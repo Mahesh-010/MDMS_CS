@@ -11,7 +11,7 @@
 }
 else
 {
-    <div class="demo-banner"><span aria-hidden="true">ⓘ</span> Settings are stored per zone. Email and SMS choices are saved preferences; delivery integration is not configured.</div>
+    <div class="demo-banner"><lucide-icon name="info" size="16"></lucide-icon> Settings are stored per zone. Email and SMS choices are saved preferences; delivery integration is not configured.</div>
 }
 @if (Model.SuccessNotice is not null) { <div class="success-banner" role="status">@Model.SuccessNotice</div> }
 @if (User.IsInRole("EnterpriseAdmin"))

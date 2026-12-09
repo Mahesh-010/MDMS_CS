@@ -8,10 +8,10 @@
 <div class="page-heading"><div><span class="eyebrow">ACCOUNT OVERVIEW</span><h1>Hello, @dashboard?.CustomerName</h1><p>@dashboard?.ZoneName · @(dashboard?.MeterSerialNumber ?? "No meter assigned")</p></div><a class="button button-primary" asp-page="/Bills/Index">View bills</a></div>
 @if (Model.PageError is not null) { <div class="demo-banner" role="alert">@Model.PageError</div> }
 <div class="stat-grid">
-    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("This month's use", $"{dashboard?.CurrentMonthKwh ?? 0m:N1} kWh", "Recorded readings", "kWh", "icon-violet", "Current month"))
-    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Latest bill", dashboard?.LatestBillAmountInr is decimal amount ? $"₹{amount:N2}" : "—", dashboard?.LatestBillDueDate is DateOnly due ? $"Due {due:dd MMM yyyy}" : "No bill", "₹", "icon-blue", "Latest statement"))
-    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Outstanding", $"₹{dashboard?.OutstandingBalanceInr ?? 0m:N2}", "Unpaid statements", "!", "icon-amber", "Balance"))
-    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Last payment", dashboard?.LastPaymentAmountInr is decimal paid ? $"₹{paid:N2}" : "—", dashboard?.LastPaymentPaidOn?.ToString("dd MMM yyyy") ?? "No payment recorded", "✓", "icon-green", "Payment history"))
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("This month's use", $"{dashboard?.CurrentMonthKwh ?? 0m:N1} kWh", "Recorded readings", "activity", "icon-violet", "Current month"))
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Latest bill", dashboard?.LatestBillAmountInr is decimal amount ? $"₹{amount:N2}" : "—", dashboard?.LatestBillDueDate is DateOnly due ? $"Due {due:dd MMM yyyy}" : "No bill", "indian-rupee", "icon-blue", "Latest statement"))
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Outstanding", $"₹{dashboard?.OutstandingBalanceInr ?? 0m:N2}", "Unpaid statements", "triangle-alert", "icon-amber", "Balance"))
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Last payment", dashboard?.LastPaymentAmountInr is decimal paid ? $"₹{paid:N2}" : "—", dashboard?.LastPaymentPaidOn?.ToString("dd MMM yyyy") ?? "No payment recorded", "circle-check", "icon-green", "Payment history"))
 </div>
 <div class="content-grid dashboard-grid">
     <section class="panel consumption-panel">

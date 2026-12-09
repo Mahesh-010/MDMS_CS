@@ -10,13 +10,13 @@
     <div class="panel-heading"><div><h2>Activity</h2><p>@Model.TotalCount total events</p></div></div>
     @if (Model.FilterError is not null) { <div class="demo-banner" role="alert">@Model.FilterError</div> }
     <form method="get" class="filter-form table-filter-form">
-        <label>Search<input name="search" value="@Model.Search" placeholder="Any audit field" /></label>
-        <label>User<input name="user" value="@Model.UserFilter" placeholder="Name or email" /></label>
-        <label>Action<input name="action" value="@Model.ActionFilter" /></label>
-        <label>Resource<input name="resource" value="@Model.ResourceFilter" /></label>
-        <label>Status<input name="status" value="@Model.StatusFilter" /></label>
-        <label>From<input type="date" name="from" value="@Model.From?.ToString("yyyy-MM-dd")" /></label>
-        <label>To<input type="date" name="to" value="@Model.To?.ToString("yyyy-MM-dd")" /></label>
+        <label>Search<input name="search" value="@Model.Search" class="form-control" placeholder="Any audit field" /></label>
+        <label>User<input name="user" value="@Model.UserFilter" class="form-control" placeholder="Name or email" /></label>
+        <label>Action<input name="action" value="@Model.ActionFilter" class="form-control" /></label>
+        <label>Resource<input name="resource" value="@Model.ResourceFilter" class="form-control" /></label>
+        <label>Status<input name="status" value="@Model.StatusFilter" class="form-control" /></label>
+        <label>From<input type="date" name="from" value="@Model.From?.ToString("yyyy-MM-dd")" class="date-input" /></label>
+        <label>To<input type="date" name="to" value="@Model.To?.ToString("yyyy-MM-dd")" class="date-input" /></label>
         <input type="hidden" name="sortBy" value="@Model.SortBy"/><input type="hidden" name="sortDirection" value="@Model.SortDirection"/>
         <button class="button button-outline" type="submit">Apply filters</button>
         <a class="button button-secondary" href="@Model.ExportUrl("csv")">Export CSV</a>

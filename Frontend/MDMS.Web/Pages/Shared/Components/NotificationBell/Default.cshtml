@@ -1,7 +1,7 @@
 @model MDMS.Web.ViewComponents.NotificationBellViewModel
 <details class="notification-bell">
     <summary class="notification-button" aria-label="Notifications, @Model.UnreadCount unread">
-        <span aria-hidden="true">♧</span>
+        <lucide-icon name="bell" size="18"></lucide-icon>
         @if (Model.UnreadCount > 0)
         {
             <span class="notification-count">@(Model.UnreadCount > 99 ? "99+" : Model.UnreadCount.ToString())</span>
@@ -24,8 +24,14 @@
             <div class="notification-dropdown-list">
                 @foreach (var item in Model.Items)
                 {
+                    var iconName = item.Type switch
+                    {
+                        "Billing" => "indian-rupee",
+                        "Usage" => "activity",
+                        _ => "info"
+                    };
                     <article class="notification-dropdown-item">
-                        <span class="notification-dropdown-symbol">@(item.Type == "Billing" ? "₹" : item.Type == "Usage" ? "⌁" : "▣")</span>
+                        <span class="notification-dropdown-symbol"><lucide-icon name="@iconName" size="16"></lucide-icon></span>
                         <div class="notification-dropdown-copy">
                             <strong>@item.Title</strong>
                             <p>@item.Message</p>

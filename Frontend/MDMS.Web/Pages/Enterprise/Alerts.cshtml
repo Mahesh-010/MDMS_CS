@@ -10,10 +10,10 @@
 <section class="panel bills-panel">
     <div class="panel-heading"><div><h2>Organization alert log</h2><p>@Model.TotalCount matching alerts</p></div></div>
     <form method="get" class="filter-form table-filter-form">
-        <label>Search<input name="search" value="@Model.Search" placeholder="Title, meter, customer"/></label>
+        <label>Search<input name="search" value="@Model.Search" class="form-control" placeholder="Title, meter, customer"/></label>
         <label>Severity<select name="severity" class="select-control"><option value="">All severities</option><option value="Critical" selected="@(Model.Severity == "Critical")">Critical</option><option value="Warning" selected="@(Model.Severity == "Warning")">Warning</option><option value="Info" selected="@(Model.Severity == "Info")">Info</option></select></label>
         <label>Status<select name="status" class="select-control"><option value="">All statuses</option><option value="Open" selected="@(Model.Status == "Open")">Open</option><option value="Investigating" selected="@(Model.Status == "Investigating")">Investigating</option><option value="Resolved" selected="@(Model.Status == "Resolved")">Resolved</option></select></label>
-        <label>Meter<input name="meter" value="@Model.Meter" placeholder="Serial number"/></label>
+        <label>Meter<input name="meter" value="@Model.Meter" class="form-control" placeholder="Serial number"/></label>
         <label>Zone<select name="zoneId" class="select-control"><option value="">All zones</option>@foreach (var zone in Model.Zones) { <option value="@zone.Id" selected="@(Model.ZoneId == zone.Id)">@zone.Name</option> }</select></label>
         <button class="button button-outline" type="submit">Apply filters</button>
     </form>

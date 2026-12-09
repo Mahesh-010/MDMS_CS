@@ -6,7 +6,7 @@
 }
 <div class="page-heading">
     @await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ZONE OVERVIEW", "Zone dashboard", $"Operations at a glance for {Model.ZoneName}."))
-    <span class="status-badge status-online">● Zone operational</span>
+    <span class="status-badge status-online"><lucide-icon name="circle-check" size="14"></lucide-icon> Zone operational</span>
 </div>
 @if (!Model.DataLoaded)
 {
@@ -14,11 +14,11 @@
 }
 else
 {
-    <div class="demo-banner"><span aria-hidden="true">ⓘ</span> Dashboard totals use recorded database readings; they are not live meter telemetry.</div>
+    <div class="demo-banner"><lucide-icon name="info" size="16"></lucide-icon> Dashboard totals use recorded database readings; they are not live meter telemetry.</div>
     <div class="stat-grid compact-stats">
-        @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Active meters", Model.ActiveMeterCount.ToString(), $"{Model.MeterCount - Model.ActiveMeterCount} need attention", "⌖", "icon-green", "Within this zone"))
-        @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Zone usage", $"{Model.CurrentUsage:N0} kWh", Model.ChangeDescription, "⌁", "icon-violet", Model.PeriodLabel))
-        @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Pending alerts", Model.PendingAlertCount.ToString(), $"{Model.CriticalAlertCount} critical", "!", "icon-amber", "Needs review"))
+        @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Active meters", Model.ActiveMeterCount.ToString(), $"{Model.MeterCount - Model.ActiveMeterCount} need attention", "gauge", "icon-green", "Within this zone"))
+        @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Zone usage", $"{Model.CurrentUsage:N0} kWh", Model.ChangeDescription, "activity", "icon-violet", Model.PeriodLabel))
+        @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Pending alerts", Model.PendingAlertCount.ToString(), $"{Model.CriticalAlertCount} critical", "triangle-alert", "icon-amber", "Needs review"))
     </div>
     <div class="content-grid">
         <section class="panel consumption-panel">
@@ -63,7 +63,7 @@ else
             }
         </section>
         <section class="panel">
-            <div class="panel-heading"><div><h2>Recent zone alerts</h2><p>Items requiring attention</p></div><a class="text-link" asp-page="/Zone/Alerts">View all →</a></div>
+            <div class="panel-heading"><div><h2>Recent zone alerts</h2><p>Items requiring attention</p></div><a class="text-link" asp-page="/Zone/Alerts">View all <lucide-icon name="arrow-right" size="14"></lucide-icon></a></div>
             @if (Model.RecentAlerts.Count == 0)
             {
                 <p>No open alerts in this zone.</p>
@@ -86,5 +86,5 @@ else
 }
 <section class="panel">
     <div class="panel-heading"><div><h2>Quick actions</h2><p>Manage your zone operations</p></div></div>
-    <div class="quick-actions"><a class="button button-primary" asp-page="/Zone/Meters" asp-fragment="add-meter">＋ Add meter</a><a class="button button-outline" asp-page="/Zone/Reports">Generate report <span aria-hidden="true">→</span></a><a class="button button-outline" asp-page="/Zone/Users">Review customers <span aria-hidden="true">→</span></a></div>
+    <div class="quick-actions"><a class="button button-primary" asp-page="/Zone/Meters" asp-fragment="add-meter"><lucide-icon name="plus" size="16"></lucide-icon> Add meter</a><a class="button button-outline" asp-page="/Zone/Reports">Generate report <lucide-icon name="arrow-right" size="14"></lucide-icon></a><a class="button button-outline" asp-page="/Zone/Users">Review customers <lucide-icon name="arrow-right" size="14"></lucide-icon></a></div>
 </section>

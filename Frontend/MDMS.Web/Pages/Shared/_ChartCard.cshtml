@@ -14,7 +14,7 @@
             </select>
         </form>
     </div>
-    <div class="chart-summary"><strong>@Model.Summary <span>@Model.Unit</span></strong><span class="positive-pill">↓ 6.2% <small>vs previous month</small></span></div>
+    <div class="chart-summary"><strong>@Model.Summary <span>@Model.Unit</span></strong><span class="positive-pill"><lucide-icon name="arrow-down" size="14"></lucide-icon> 6.2% <small>vs previous month</small></span></div>
     <div class="large-chart" role="img" aria-label="@Model.Title chart">
         <div class="bar-chart">
         @foreach (var value in Model.Values)

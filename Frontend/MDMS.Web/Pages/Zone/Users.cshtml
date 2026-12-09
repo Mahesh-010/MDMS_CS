@@ -11,7 +11,7 @@
 }
 else
 {
-    <div class="demo-banner"><span aria-hidden="true">ⓘ</span> Customer accounts and meter assignments are loaded from MDMS.</div>
+    <div class="demo-banner"><lucide-icon name="info" size="16"></lucide-icon> Customer accounts and meter assignments are loaded from MDMS.</div>
 }
 @if (Model.SuccessNotice is not null) { <div class="success-banner" role="status">@Model.SuccessNotice</div> }
 @if (User.IsInRole("ZoneAdmin"))
@@ -91,7 +91,7 @@ else
             @foreach (var meter in Model.CustomerMeters)
             {
                 var latest = meter.LatestConsumptionKwh is decimal usage ? $"{usage:N1} kWh" : "No reading";
-                <tr><td><strong>@meter.SerialNumber</strong></td><td>@meter.ZoneName</td><td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", meter.Status)</td><td>@latest</td><td><a class="text-link" asp-page="/Zone/MeterDetails" asp-route-id="@meter.Id">View meter →</a></td></tr>
+                <tr><td><strong>@meter.SerialNumber</strong></td><td>@meter.ZoneName</td><td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", meter.Status)</td><td>@latest</td><td><a class="text-link" asp-page="/Zone/MeterDetails" asp-route-id="@meter.Id">View meter <lucide-icon name="arrow-right" size="14"></lucide-icon></a></td></tr>
             }
             </tbody></table></div>
         }

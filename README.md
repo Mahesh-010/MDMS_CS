@@ -58,6 +58,8 @@ Phase 2 - Behaviour and access is in progress. The project includes ASP.NET Core
 
 The `Frontend/MDMS.Web` Razor Pages app contains shared navigation and End-user, Zone Admin, and Enterprise Admin areas. Zone Admins can add meters, edit meter addresses, change meter statuses, view zone customers and their meters, activate/deactivate customer accounts, resolve alerts, and save per-zone settings. Meter and customer data is scoped to the signed-in Zone Admin's zone. Enterprise Admins can choose a zone when saving zone settings. Email and SMS choices are stored as preferences only; delivery is not configured. End-user bills and meter data still use preview data. The UI defaults to Indian English (`en-IN`) and INR formatting.
 
+Graphical icons use the shared `lucide-icon` Razor Tag Helper in `Frontend/MDMS.Web/TagHelpers/LucideIconTagHelper.cs`. It renders inline SVGs from the Lucide static v1.89.0 icon set, so icons do not require a separate client-side library or network request. The Lucide license is in `Frontend/MDMS.Web/LICENSES/Lucide.txt`.
+
 Run the web frontend from the repository root with:
 
 ```powershell

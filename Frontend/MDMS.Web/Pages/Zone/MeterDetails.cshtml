@@ -5,7 +5,7 @@
     ViewData["Section"] = "Meter details";
     var meter = Model.Meter;
 }
-<a class="back-link" asp-page="/Zone/Meters">← Back to meter management</a>
+<a class="back-link" asp-page="/Zone/Meters"><lucide-icon name="arrow-left" size="14"></lucide-icon> Back to meter management</a>
 @if (Model.PageError is not null)
 {
     <div class="demo-banner" role="alert">@Model.PageError</div>
@@ -16,11 +16,11 @@ else if (meter is not null)
         @await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("METER DETAILS", meter.SerialNumber, $"{meter.OwnerName} · {meter.ZoneName}"))
         @await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", meter.Status)
     </div>
-    <div class="demo-banner"><span aria-hidden="true">ⓘ</span> @(Model.IsDatabaseRecord ? "Meter details and readings are loaded from MDMS." : "Preview record — meter data is read-only in this phase.")</div>
+    <div class="demo-banner"><lucide-icon name="info" size="16"></lucide-icon> @(Model.IsDatabaseRecord ? "Meter details and readings are loaded from MDMS." : "Preview record — meter data is read-only in this phase.")</div>
     <div class="stat-grid compact-stats">
-        @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", (meter.LatestValueLabel, $"{meter.LatestValue:N1} kWh", meter.LastReadAt?.ToString("dd MMM, HH:mm") ?? "No reading", "⌁", "icon-violet", "Latest stored value"))
-        @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Last 30 days", $"{Model.Last30DayUsage:N1} kWh", "Recorded consumption", "⌖", "icon-blue", "Energy usage"))
-        @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Installed", meter.InstalledOn.ToString("dd MMM yyyy"), meter.Tariff, "₹", "icon-green", "Meter information"))
+        @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", (meter.LatestValueLabel, $"{meter.LatestValue:N1} kWh", meter.LastReadAt?.ToString("dd MMM, HH:mm") ?? "No reading", "activity", "icon-violet", "Latest stored value"))
+        @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Last 30 days", $"{Model.Last30DayUsage:N1} kWh", "Recorded consumption", "zap", "icon-blue", "Energy usage"))
+        @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Installed", meter.InstalledOn.ToString("dd MMM yyyy"), meter.Tariff, "indian-rupee", "icon-green", "Meter information"))
     </div>
     <div class="content-grid">
         <section class="panel consumption-panel">

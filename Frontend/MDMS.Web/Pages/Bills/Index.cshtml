@@ -12,7 +12,7 @@
     <div class="panel-heading">
         <div><h2>Statement history</h2><p>@Model.TotalCount bill(s) in your account</p></div>
         <form method="get" class="filter-form">
-            <label>Search<input name="search" value="@Model.Search" placeholder="Meter, customer, or zone"/></label>
+            <label>Search<input name="search" value="@Model.Search" class="form-control" placeholder="Meter, customer, or zone"/></label>
             <label class="visually-hidden" for="status-filter">Filter by status</label>
             <select class="select-control" id="status-filter" name="status">
                 <option value="All" selected="@(Model.Status == "All")">All statuses</option>
@@ -40,7 +40,7 @@
                 <tr>
                     <td><strong>@bill.Number</strong></td><td>@bill.Period</td><td>@bill.Issued.ToString("dd MMM yyyy")</td><td>@bill.Due.ToString("dd MMM yyyy")</td>
                     <td class="amount-cell">₹@bill.Amount.ToString("N2")</td><td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", bill.Status)</td>
-                    <td><a class="row-action" asp-page="/Bills/Details" asp-route-id="@bill.Id" aria-label="View @bill.Number">↗</a></td>
+                    <td><a class="row-action" asp-page="/Bills/Details" asp-route-id="@bill.Id" aria-label="View @bill.Number"><lucide-icon name="arrow-up-right" size="16"></lucide-icon></a></td>
                 </tr>
             }
             </tbody>
