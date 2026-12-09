@@ -66,11 +66,26 @@ public sealed class MeterCommandWorker(
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<MdmsDbContext>();
         var command = await db.MeterCommands.SingleOrDefaultAsync(item => item.Id == message.CommandId, cancellationToken);
-        if (command is null || command.Status == "Completed") return;
+        if (command is null || command.Status is "Succeeded" or "Failed") return;
+        command.AttemptCount++;
         command.Status = "Processing";
         await db.SaveChangesAsync(cancellationToken);
-        command.Status = "Completed";
+        command.Status = "Succeeded";
         command.CompletedAtUtc = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
+        await UpdateBatchAsync(db, command.BulkCommandRequestId, cancellationToken);
+    }
+
+    private static async Task UpdateBatchAsync(MdmsDbContext db, Guid requestId, CancellationToken ct)
+    {
+        var batch = await db.BulkCommandRequests.Include(item => item.Commands).SingleAsync(item => item.Id == requestId, ct);
+        batch.SucceededCommands = batch.Commands.Count(item => item.Status == "Succeeded");
+        batch.FailedCommands = batch.Commands.Count(item => item.Status == "Failed");
+        if (batch.SucceededCommands + batch.FailedCommands == batch.TotalCommands)
+        {
+            batch.Status = batch.FailedCommands == 0 ? "Succeeded" : "Failed";
+            batch.CompletedAtUtc = DateTimeOffset.UtcNow;
+        }
+        await db.SaveChangesAsync(ct);
     }
 }

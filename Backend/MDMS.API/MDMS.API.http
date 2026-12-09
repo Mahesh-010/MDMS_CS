@@ -82,8 +82,11 @@ Content-Type: application/json
 
 {
   "meterIds": ["{{meterId}}"],
-  "command": "Sync"
+  "command": "Ping Meter"
 }
+
+### Get bulk request summary and individual results
+GET {{MDMS.API_HostAddress}}/api/meters/bulk-commands/{{requestId}}
 
 ### Read a queued command
 GET {{MDMS.API_HostAddress}}/api/meters/commands/{{commandId}}

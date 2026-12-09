@@ -60,6 +60,7 @@ public sealed class MetersModel(
     public Guid? EditId { get; private set; }
     public string? PageError { get; private set; }
     public string? SuccessNotice { get; private set; }
+    public BulkRequestEntry? BulkRequest { get; private set; }
     public IReadOnlyList<MeterEntry> Meters { get; private set; } = [];
     public IReadOnlyList<CustomerEntry> Customers { get; private set; } = [];
     public IReadOnlyList<ZoneEntry> Zones { get; private set; } = [];
@@ -70,9 +71,10 @@ public sealed class MetersModel(
         int currentPage = 1,
         bool add = false,
         Guid? editId = null,
+        Guid? requestId = null,
         CancellationToken cancellationToken = default)
     {
-        await LoadPageAsync(search, status, currentPage, add, editId, cancellationToken);
+        await LoadPageAsync(search, status, currentPage, add, editId, cancellationToken, requestId);
     }
 
     public async Task<IActionResult> OnPostCreateAsync(CancellationToken cancellationToken)
@@ -235,13 +237,34 @@ public sealed class MetersModel(
         return RedirectToPage(new { search, status, currentPage, notice = "bulk-status" });
     }
 
+    public async Task<IActionResult> OnPostQueueCommandAsync(List<Guid>? meterIds, string command, string? search, string? status, int currentPage = 1, CancellationToken cancellationToken = default)
+    {
+        var selectedIds = meterIds?.Distinct().ToArray() ?? [];
+        if (selectedIds.Length is < 1 or > 100 || command is not ("Ping Meter" or "Request Latest Reading"))
+        {
+            PageError = "Select 1–100 meters and a valid command.";
+            await LoadPageAsync(search, status, currentPage, false, null, cancellationToken);
+            return Page();
+        }
+        using var client = CreateApiClient();
+        using var response = await client.PostAsJsonAsync("api/meters/bulk-commands", new { MeterIds = selectedIds, Command = command }, cancellationToken);
+        if (await HandleMutationFailureAsync(response, cancellationToken) is IActionResult failure)
+        {
+            await LoadPageAsync(search, status, currentPage, false, null, cancellationToken);
+            return failure;
+        }
+        var result = await response.Content.ReadFromJsonAsync<BulkQueueResponse>(cancellationToken);
+        return RedirectToPage(new { search, status, currentPage, notice = "command-queued", requestId = result?.RequestId });
+    }
+
     private async Task LoadPageAsync(
         string? search,
         string? status,
         int currentPage,
         bool add,
         Guid? editId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? requestId = null)
     {
         Search = search?.Trim() ?? "";
         Status = status is "Active" or "Deactivated" or "Pending" ? status : "All";
@@ -255,6 +278,7 @@ public sealed class MetersModel(
             "updated" => "Meter details updated successfully.",
             "status" => "Meter status updated successfully.",
             "bulk-status" => "Selected meters were deactivated.",
+            "command-queued" => "Meter command request queued.",
             _ => null
         };
 
@@ -265,6 +289,8 @@ public sealed class MetersModel(
             var meterRoute = $"api/meters?page={Math.Max(1, currentPage)}&pageSize={PageSizeValue}&sortBy=serialNumber&sortDirection=asc&search={escapedSearch}";
             if (Status != "All") meterRoute += $"&status={Uri.EscapeDataString(Status)}";
             var metersTask = GetMeterPageAsync(client, meterRoute, cancellationToken);
+            if (requestId is Guid bulkId)
+                BulkRequest = await client.GetFromJsonAsync<BulkRequestEntry>($"api/meters/bulk-commands/{bulkId}", cancellationToken);
             var customersRoute = User.IsInRole("EnterpriseAdmin") && ZoneId is Guid requestedZoneId
                 ? $"api/zone-customers?zoneId={requestedZoneId}&pageSize=100"
                 : "api/zone-customers?pageSize=100";
@@ -397,5 +423,8 @@ public sealed class MetersModel(
         string? ZoneName,
         int MeterCount);
     public sealed record ZoneEntry(Guid Id, string Code, string Name, string City, string State, bool IsActive, int MeterCount);
+    public sealed record BulkQueueResponse(Guid RequestId, int Queued, IReadOnlyList<Guid> CommandIds);
+    public sealed record BulkRequestEntry(Guid Id, string Command, string Status, int TotalCommands, int SucceededCommands, int FailedCommands, DateTimeOffset RequestedAtUtc, DateTimeOffset? CompletedAtUtc, IReadOnlyList<BulkCommandEntry> Commands);
+    public sealed record BulkCommandEntry(Guid Id, Guid MeterId, string MeterSerialNumber, string Command, string Status, DateTimeOffset RequestedAtUtc, DateTimeOffset? CompletedAtUtc, string? ErrorMessage);
     private sealed record ApiError(string? Message);
 }

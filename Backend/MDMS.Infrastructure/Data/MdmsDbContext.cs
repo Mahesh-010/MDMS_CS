@@ -23,6 +23,7 @@ public sealed class MdmsDbContext(DbContextOptions<MdmsDbContext> options)
     public DbSet<ImportJob> ImportJobs => Set<ImportJob>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<MeterCommand> MeterCommands => Set<MeterCommand>();
+    public DbSet<BulkCommandRequest> BulkCommandRequests => Set<BulkCommandRequest>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -130,8 +131,18 @@ public sealed class MdmsDbContext(DbContextOptions<MdmsDbContext> options)
             entity.HasIndex(command => new { command.MeterId, command.RequestedAtUtc });
             entity.Property(command => command.Command).HasMaxLength(32).IsRequired();
             entity.Property(command => command.Status).HasMaxLength(32).IsRequired();
+            entity.Property(command => command.ErrorMessage).HasMaxLength(500);
             entity.HasOne(command => command.Meter).WithMany().HasForeignKey(command => command.MeterId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(command => command.RequestedByUser).WithMany().HasForeignKey(command => command.RequestedByUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(command => command.BulkCommandRequest).WithMany(request => request.Commands).HasForeignKey(command => command.BulkCommandRequestId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<BulkCommandRequest>(entity =>
+        {
+            entity.HasIndex(request => request.RequestedAtUtc);
+            entity.Property(request => request.Command).HasMaxLength(64).IsRequired();
+            entity.Property(request => request.Status).HasMaxLength(32).IsRequired();
+            entity.HasOne(request => request.RequestedByUser).WithMany().HasForeignKey(request => request.RequestedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<MeterAlert>(entity =>
