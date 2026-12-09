@@ -4,6 +4,7 @@ using System.Threading.RateLimiting;
 using MDMS.API;
 using MDMS.API.Services;
 using MDMS.API.Services.Imports;
+using MDMS.API.Messaging;
 using MDMS.Application.Authentication;
 using MDMS.Application.Billing;
 using MDMS.Domain.Entities;
@@ -100,6 +101,8 @@ builder.Services.AddSingleton<IEmailSender>(serviceProvider =>
     serviceProvider.GetRequiredService<PasswordResetEmailQueue>());
 builder.Services.AddSingleton<SmtpEmailSender>();
 builder.Services.AddHostedService<PasswordResetEmailWorker>();
+builder.Services.Configure<RabbitMqOptions>(builder.Configuration.GetSection("RabbitMq"));
+builder.Services.AddSingleton<IMeterCommandPublisher, RabbitMqMeterCommandPublisher>();
 
 var jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()
     ?? throw new InvalidOperationException("JWT configuration is missing.");

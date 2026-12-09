@@ -132,3 +132,17 @@ Update the database with:
 ```powershell
 dotnet ef database update --project Backend\MDMS.Infrastructure\MDMS.Infrastructure.csproj --startup-project Backend\MDMS.API\MDMS.API.csproj
 ```
+
+## Phase 3 messaging and Docker Compose
+
+Bulk meter commands are stored as queued `MeterCommand` records, published to RabbitMQ, and processed by `MDMS.Worker`. The worker updates each command through `Processing` to `Completed`; failed messages are acknowledged without retry after logging. The API publishes to `mdms.meter-commands`.
+
+Run the complete local stack with Docker Compose:
+
+```powershell
+docker compose up --build
+```
+
+The web app is available at `http://localhost:5081`, the API at `http://localhost:5235`, and RabbitMQ management at `http://localhost:15672` using `guest` / `guest`. Compose uses development-only PostgreSQL and JWT values; replace them before any shared deployment.
+
+Phase 3 endpoints include `POST /api/bills/{id}/payments/mock`, `GET /api/bills/{id}/payments`, `POST /api/alerts/high-consumption/evaluate`, `POST /api/meters/bulk-commands`, and `GET /api/meters/commands/{commandId}`.

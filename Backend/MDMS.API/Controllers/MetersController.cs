@@ -3,6 +3,8 @@ using System.Globalization;
 using System.Security.Claims;
 using System.Text;
 using MDMS.Application.Common;
+using MDMS.Application.Messaging;
+using MDMS.API.Messaging;
 using MDMS.Domain.Entities;
 using MDMS.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
@@ -14,7 +16,7 @@ namespace MDMS.API.Controllers;
 [ApiController]
 [Route("api/meters")]
 [Authorize(Roles = "ZoneAdmin,EnterpriseAdmin")]
-public sealed class MetersController(MdmsDbContext dbContext) : ControllerBase
+public sealed class MetersController(MdmsDbContext dbContext, IMeterCommandPublisher commandPublisher) : ControllerBase
 {
     [HttpGet("export.csv")]
     public async Task<IActionResult> ExportCsv([FromQuery] string? search, [FromQuery] string? status, CancellationToken ct)
@@ -88,6 +90,10 @@ public sealed class MetersController(MdmsDbContext dbContext) : ControllerBase
         }).ToArray();
         dbContext.MeterCommands.AddRange(commands);
         await dbContext.SaveChangesAsync(ct);
+        foreach (var command in commands)
+        {
+            await commandPublisher.PublishAsync(new MeterCommandMessage(command.Id, command.MeterId, command.Command), ct);
+        }
         return Accepted(new BulkMeterCommandResponse(commands.Length, commands.Select(command => command.Id).ToArray()));
     }
 
