@@ -5,6 +5,7 @@ using MDMS.API;
 using MDMS.API.Services;
 using MDMS.API.Services.Imports;
 using MDMS.Application.Authentication;
+using MDMS.Application.Billing;
 using MDMS.Domain.Entities;
 using MDMS.Infrastructure;
 using MDMS.Infrastructure.Data;
@@ -62,6 +63,11 @@ builder.Services.AddRateLimiter(options =>
 });
 
 builder.Services.AddMdmsInfrastructure(builder.Configuration);
+builder.Services.AddOptions<BillingOptions>()
+    .Bind(builder.Configuration.GetSection(BillingOptions.SectionName))
+    .Validate(options => options.RatePerKwhInr > 0m, "Billing:RatePerKwhInr must be greater than zero.")
+    .ValidateOnStart();
+builder.Services.AddSingleton<IBillingCalculator, FixedTariffBillingCalculator>();
 builder.Services.AddIdentityCore<AppUser>(options =>
     {
         options.User.RequireUniqueEmail = true;
