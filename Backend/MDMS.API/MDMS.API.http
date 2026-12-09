@@ -1,0 +1,346 @@
+@MDMS.API_HostAddress = http://localhost:5235
+@accessToken = replace-with-token-from-login-response
+@meterId = replace-with-meter-id
+@userId = replace-with-user-id
+@zoneId = replace-with-zone-id
+@alertId = replace-with-alert-id
+@zoneAToken = replace-with-zone-a-admin-token
+@zoneBToken = replace-with-zone-b-admin-token
+@enterpriseAdminToken = replace-with-enterprise-admin-token
+@customer1Token = replace-with-customer-1-token
+@customer2Token = replace-with-customer-2-token
+@malformedToken = not-a-valid-jwt
+@expiredToken = replace-with-expired-token
+@tamperedToken = replace-with-token-signed-by-a-different-key
+@inactiveUserToken = replace-with-valid-token-for-deactivated-user
+@forgedRoleToken = replace-with-customer-token-whose-role-claim-is-enterpriseadmin
+@forgedZoneToken = replace-with-zone-a-token-whose-zone-claim-is-zone-b
+@zoneBMeterId = replace-with-meter-id-in-zone-b
+@zoneBBillId = replace-with-bill-id-for-customer-2
+
+GET {{MDMS.API_HostAddress}}/health
+Accept: application/json
+
+###
+
+POST {{MDMS.API_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@example.in",
+  "password": "<configured-bootstrap-password>",
+  "role": "EnterpriseAdmin"
+}
+
+###
+
+# Only active accounts receive an email; the response is the same either way.
+POST {{MDMS.API_HostAddress}}/api/auth/forgot-password
+Content-Type: application/json
+
+{
+  "email": "customer@example.in"
+}
+
+###
+
+# Use the email and token from the reset email. The token can only be used once.
+POST {{MDMS.API_HostAddress}}/api/auth/reset-password
+Content-Type: application/json
+
+{
+  "email": "customer@example.in",
+  "token": "<token-from-reset-email>",
+  "newPassword": "<new-unique-password-of-at-least-12-characters>"
+}
+
+###
+
+# Use a new email and a unique password with at least 12 characters.
+POST {{MDMS.API_HostAddress}}/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "New Customer",
+  "email": "new.customer@example.in",
+  "password": "<choose-a-unique-password-of-at-least-12-characters>"
+}
+
+### Evaluate high-consumption alerts for a UTC date
+POST {{MDMS.API_HostAddress}}/api/alerts/high-consumption/evaluate
+Authorization: Bearer {{zoneAdminToken}}
+Content-Type: application/json
+
+{
+  "date": "2026-12-09"
+}
+
+### Queue bulk meter commands
+POST {{MDMS.API_HostAddress}}/api/meters/bulk-commands
+Authorization: Bearer {{zoneAdminToken}}
+Content-Type: application/json
+
+{
+  "meterIds": ["{{meterId}}"],
+  "command": "Ping Meter"
+}
+
+### Get bulk request summary and individual results
+GET {{MDMS.API_HostAddress}}/api/meters/bulk-commands/{{requestId}}
+
+### Read a queued command
+GET {{MDMS.API_HostAddress}}/api/meters/commands/{{commandId}}
+Authorization: Bearer {{zoneAdminToken}}
+
+###
+
+GET {{MDMS.API_HostAddress}}/api/auth/me
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+GET {{MDMS.API_HostAddress}}/api/audit-logs?take=50
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+GET {{MDMS.API_HostAddress}}/api/reports/usage?months=6
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+GET {{MDMS.API_HostAddress}}/api/reports/usage?months=12
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+GET {{MDMS.API_HostAddress}}/api/reports/trend?days=30
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+PATCH {{MDMS.API_HostAddress}}/api/meters/{{meterId}}/status
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "status": "Pending"
+}
+
+###
+
+GET {{MDMS.API_HostAddress}}/api/zone-customers
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+PATCH {{MDMS.API_HostAddress}}/api/zone-customers/{{userId}}/status
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "isActive": false
+}
+
+###
+
+PATCH {{MDMS.API_HostAddress}}/api/alerts/{{alertId}}/status
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "status": "Investigating"
+}
+
+###
+
+GET {{MDMS.API_HostAddress}}/api/zone-settings?zoneId={{zoneId}}
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+
+PUT {{MDMS.API_HostAddress}}/api/zone-settings
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "zoneId": "{{zoneId}}",
+  "highConsumptionKwh": 450,
+  "lowConsumptionKwh": 15,
+  "readingFrequencyHours": 6,
+  "inactiveMeterDays": 30,
+  "emailNotifications": true,
+  "smsNotifications": false
+}
+
+###
+
+PATCH {{MDMS.API_HostAddress}}/api/users/{{userId}}/status
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "isActive": false
+}
+
+###
+
+PATCH {{MDMS.API_HostAddress}}/api/users/{{userId}}/password
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "password": "<new-unique-password-of-at-least-12-characters>"
+}
+
+###
+
+# Expected 401: no bearer token.
+GET {{MDMS.API_HostAddress}}/api/meters
+Accept: application/json
+
+###
+
+# Expected 401: malformed JWT.
+GET {{MDMS.API_HostAddress}}/api/meters
+Authorization: Bearer {{malformedToken}}
+
+###
+
+# Expected 401: expired JWT.
+GET {{MDMS.API_HostAddress}}/api/meters
+Authorization: Bearer {{expiredToken}}
+
+###
+
+# Expected 401: signature does not match the configured signing key.
+GET {{MDMS.API_HostAddress}}/api/meters
+Authorization: Bearer {{tamperedToken}}
+
+###
+
+# Expected 403: EndUser cannot list zones.
+GET {{MDMS.API_HostAddress}}/api/zones
+Authorization: Bearer {{customer1Token}}
+
+###
+
+# Enterprise Admin zone markers with coordinates and current-month activity.
+GET {{MDMS.API_HostAddress}}/api/zones/map
+Authorization: Bearer {{enterpriseAdminToken}}
+Accept: application/json
+
+###
+
+# Expected 403: ZoneAdmin cannot read enterprise audit logs.
+GET {{MDMS.API_HostAddress}}/api/audit-logs
+Authorization: Bearer {{zoneAToken}}
+
+###
+
+# Expected 403: ZoneAdmin cannot create a zone.
+POST {{MDMS.API_HostAddress}}/api/zones
+Authorization: Bearer {{zoneAToken}}
+Content-Type: application/json
+
+{
+  "code": "BLOCKED-DEMO",
+  "name": "Blocked demo zone",
+  "city": "Mangaluru",
+  "state": "Karnataka"
+}
+
+###
+
+# Expected 404: Zone A cannot inspect a Zone B meter.
+GET {{MDMS.API_HostAddress}}/api/meters/{{zoneBMeterId}}
+Authorization: Bearer {{zoneAToken}}
+
+###
+
+# Expected 200: every returned meter belongs to Zone A.
+GET {{MDMS.API_HostAddress}}/api/meters
+Authorization: Bearer {{zoneAToken}}
+Accept: application/json
+
+###
+
+# Expected 404: no change is saved; follow with a Zone B meter GET to verify it remains active.
+PATCH {{MDMS.API_HostAddress}}/api/meters/{{zoneBMeterId}}/status
+Authorization: Bearer {{zoneAToken}}
+Content-Type: application/json
+
+{
+  "status": "Deactivated"
+}
+
+###
+
+# Expected 404 for both requests: Customer 1 cannot read Customer 2's bill.
+GET {{MDMS.API_HostAddress}}/api/bills/{{zoneBBillId}}
+Authorization: Bearer {{customer1Token}}
+
+###
+
+GET {{MDMS.API_HostAddress}}/api/bills/{{zoneBBillId}}/details
+Authorization: Bearer {{customer1Token}}
+
+###
+
+# Expected 404: Customer 1 cannot read Customer 2's meter readings.
+GET {{MDMS.API_HostAddress}}/api/meters/{{zoneBMeterId}}/readings
+Authorization: Bearer {{customer1Token}}
+
+###
+
+# Expected 401: database account is inactive although this token was valid when issued.
+GET {{MDMS.API_HostAddress}}/api/bills
+Authorization: Bearer {{inactiveUserToken}}
+
+###
+
+# Expected 401: token role claim does not match the EndUser role stored in the database.
+GET {{MDMS.API_HostAddress}}/api/zones
+Authorization: Bearer {{forgedRoleToken}}
+
+###
+
+# Expected 401: token zone claim does not match the ZoneAdmin's stored zone assignment.
+GET {{MDMS.API_HostAddress}}/api/meters
+Authorization: Bearer {{forgedZoneToken}}
+
+###
+
+# Expected 403: Enterprise Admin provisioning only permits Zone Admin accounts.
+POST {{MDMS.API_HostAddress}}/api/zone-customers
+Authorization: Bearer {{enterpriseAdminToken}}
+Content-Type: application/json
+
+{
+  "fullName": "Blocked Customer",
+  "email": "blocked.customer@example.test"
+}
+
+###
+
+# Expected 404: Customer 1 cannot read Customer 2's bill details.
+GET {{MDMS.API_HostAddress}}/api/bills/{{zoneBBillId}}/pdf
+Authorization: Bearer {{customer1Token}}
+
+POST {{MDMS.API_HostAddress}}/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Existing Customer",
+  "email": "admin@example.in",
+  "password": "<choose-a-unique-password-of-at-least-12-characters>"
+}
+
+###

@@ -1,0 +1,37 @@
+@page
+@model MDMS.Web.Pages.IndexModel
+@{
+    ViewData["Title"] = "Dashboard";
+    ViewData["Section"] = "Dashboard";
+    var dashboard = Model.Dashboard;
+}
+<div class="page-heading"><div><span class="eyebrow">ACCOUNT OVERVIEW</span><h1>Hello, @dashboard?.CustomerName</h1><p>@dashboard?.ZoneName · @(dashboard?.MeterSerialNumber ?? "No meter assigned")</p></div><a class="button button-primary" asp-page="/Bills/Index">View bills</a></div>
+@if (Model.PageError is not null) { <div class="demo-banner" role="alert">@Model.PageError</div> }
+<div class="stat-grid">
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("This month's use", $"{dashboard?.CurrentMonthKwh ?? 0m:N1} kWh", "Recorded readings", "activity", "icon-violet", "Current month"))
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Latest bill", dashboard?.LatestBillAmountInr is decimal amount ? $"₹{amount:N2}" : "—", dashboard?.LatestBillDueDate is DateOnly due ? $"Due {due:dd MMM yyyy}" : "No bill", "indian-rupee", "icon-blue", "Latest statement"))
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Outstanding", $"₹{dashboard?.OutstandingBalanceInr ?? 0m:N2}", "Unpaid statements", "triangle-alert", "icon-amber", "Balance"))
+    @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Last payment", dashboard?.LastPaymentAmountInr is decimal paid ? $"₹{paid:N2}" : "—", dashboard?.LastPaymentPaidOn?.ToString("dd MMM yyyy") ?? "No payment recorded", "circle-check", "icon-green", "Payment history"))
+</div>
+<div class="content-grid dashboard-grid">
+    <section class="panel consumption-panel">
+        <div class="panel-heading"><div><h2>Energy consumption</h2><p>Recorded meter readings grouped by @Model.Period</p></div>
+            @await Html.PartialAsync("/Pages/Shared/_Tabs.cshtml", new MDMS.Web.Models.TabsViewModel(
+                "Energy chart period",
+                [
+                    new("Day", Url.Page("/Index", new { period = "day" })!, Model.Period == "day"),
+                    new("Week", Url.Page("/Index", new { period = "week" })!, Model.Period == "week"),
+                    new("Month", Url.Page("/Index", new { period = "month" })!, Model.Period == "month"),
+                    new("Year", Url.Page("/Index", new { period = "year" })!, Model.Period == "year")
+                ]))
+        </div>
+        <div class="chart-summary"><strong>@Model.TotalUsage.ToString("N1") <span>kWh</span></strong><span>Meter readings</span></div>
+        <div class="chart-wrap"><svg class="consumption-chart" viewBox="0 0 560 150" preserveAspectRatio="none" aria-label="Energy usage grouped by @Model.Period"><path class="chart-gridline" d="M0 22H560 M0 54H560 M0 86H560 M0 118H560" />@if (Model.ChartPoints.Length > 0) { <polyline class="chart-line" points="@Model.ChartPoints" /> }</svg></div>
+        <div class="chart-months">@foreach (var point in Model.Usage) { <span>@point.Period</span> }</div>
+    </section>
+    <section class="panel due-panel"><div class="panel-heading"><div><h2>Latest statement</h2><p>@(dashboard?.MeterSerialNumber ?? "Meter not assigned")</p></div></div><div class="amount-due">@(dashboard?.LatestBillAmountInr is decimal billAmount ? $"₹{billAmount:N2}" : "—")</div><div class="due-date">@(dashboard?.LatestBillDueDate?.ToString("dd MMM yyyy") ?? "No due date")</div><div class="due-detail"><span>Last synced</span><strong>@(dashboard?.LastSyncedAtUtc?.ToLocalTime().ToString("dd MMM yyyy, h:mm tt") ?? "No readings")</strong></div>@if (dashboard?.LatestBillId is Guid billId) { <a class="button button-primary button-wide" asp-page="/Bills/Details" asp-route-id="@billId">Review bill</a> }<a class="text-link" asp-page="/Bills/Index">See all bills</a></section>
+</div>
+<section class="panel recent-panel"><div class="panel-heading"><div><h2>Recent bills</h2><p>Your latest statements</p></div><a class="text-link" asp-page="/Bills/Index">View all bills</a></div>
+    @if (Model.RecentBills.Count == 0) { @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No bills yet", "Your statements will appear here when available.")) }
+    else { <div class="table-responsive"><table class="data-table"><thead><tr><th>INVOICE</th><th>BILLING PERIOD</th><th>ISSUED</th><th>AMOUNT</th><th>STATUS</th><th></th></tr></thead><tbody>@foreach (var bill in Model.RecentBills) { <tr><td><strong>@bill.Number</strong></td><td>@bill.Period</td><td>@bill.Issued.ToString("dd MMM yyyy")</td><td>₹@bill.Amount.ToString("N2")</td><td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", bill.Status)</td><td><a class="row-action" asp-page="/Bills/Details" asp-route-id="@bill.Id" aria-label="View @bill.Number">View</a></td></tr> }</tbody></table></div> }
+</section>

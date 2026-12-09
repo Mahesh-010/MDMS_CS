@@ -1,0 +1,117 @@
+@page "/zone/users"
+@model MDMS.Web.Pages.Zone.UsersModel
+@{
+    ViewData["Title"] = "User management";
+    ViewData["Section"] = "User management";
+}
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ZONE OPERATIONS", "User management", $"Customer accounts and their meters in {Model.ZoneName}."))</div>
+@if (Model.PageError is not null)
+{
+    <div class="demo-banner" role="alert">@Model.PageError</div>
+}
+else
+{
+    <div class="demo-banner"><lucide-icon name="info" size="16"></lucide-icon> Customer accounts and meter assignments are loaded from MDMS.</div>
+}
+@if (Model.SuccessNotice is not null) { <div class="success-banner" role="status">@Model.SuccessNotice</div> }
+@if (User.IsInRole("ZoneAdmin"))
+{
+    <section class="panel settings-panel">
+        <div class="panel-heading"><div><h2>Create customer account</h2><p>The customer will receive a secure link to set their password.</p></div></div>
+        <form method="post" asp-page-handler="CreateCustomer" class="filter-form">
+            <div asp-validation-summary="ModelOnly" class="validation-summary" role="alert"></div>
+            <label asp-for="Input.FullName">Full name
+                <input asp-for="Input.FullName" class="form-control" autocomplete="name" />
+            </label>
+            <span asp-validation-for="Input.FullName" class="field-validation"></span>
+            <label asp-for="Input.Email">Email address
+                <input asp-for="Input.Email" class="form-control" type="email" autocomplete="email" />
+            </label>
+            <span asp-validation-for="Input.Email" class="field-validation"></span>
+            <button class="button button-primary" type="submit">Create customer</button>
+        </form>
+    </section>
+}
+<section class="panel bills-panel">
+    <div class="panel-heading"><div><h2>Zone customers</h2><p>@Model.TotalCount customer accounts</p></div></div>
+    <form method="get" class="filter-form table-filter-form">
+        <label>Name<input name="name" value="@Model.NameFilter" class="form-control" placeholder="Customer name" /></label>
+        <label>Email<input name="email" value="@Model.EmailFilter" class="form-control" placeholder="Email address" /></label>
+        <label>Status<select name="status" class="select-control"><option value="">All statuses</option><option value="active" selected="@(Model.StatusFilter == "active")">Active</option><option value="inactive" selected="@(Model.StatusFilter == "inactive")">Inactive</option></select></label>
+        <label>Search<input name="search" value="@Model.Search" class="form-control" placeholder="Name or email" /></label>
+        <button class="button button-outline" type="submit">Apply filters</button>
+    </form>
+    @if (Model.PageError is not null)
+    {
+        <p role="alert">@Model.PageError</p>
+    }
+    else if (Model.Customers.Count == 0)
+    {
+        @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No customers found", "Try searching by customer name, email or ID."))
+    }
+    else
+    {
+        <div class="table-responsive"><table class="data-table"><thead><tr><th>ACCOUNT ID</th><th>NAME</th><th>EMAIL</th><th>METERS</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody>
+        @foreach (var customer in Model.Customers)
+        {
+            <tr>
+                <td><strong>@customer.Id.ToString("N")[..8].ToUpperInvariant()</strong></td>
+                <td>@customer.FullName</td>
+                <td>@customer.Email</td>
+                <td>@customer.MeterCount</td>
+                <td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", customer.IsActive ? "Active" : "Deactivated")</td>
+                <td class="filter-form">
+            <a class="button button-outline table-button" asp-page="/Zone/Users" asp-route-userId="@customer.Id" asp-route-search="@Model.Search" asp-route-name="@Model.NameFilter" asp-route-email="@Model.EmailFilter" asp-route-status="@Model.StatusFilter" asp-route-pageNumber="@Model.CurrentPage" aria-label="View @customer.FullName and their meters">View details</a>
+            <form method="post" asp-page-handler="UpdateStatus" asp-route-id="@customer.Id" asp-route-search="@Model.Search" asp-route-name="@Model.NameFilter" asp-route-email="@Model.EmailFilter" asp-route-status="@Model.StatusFilter" asp-route-pageNumber="@Model.CurrentPage"
+                          data-confirm="true"
+                          data-confirm-title="@(customer.IsActive ? "Deactivate customer?" : "Activate customer?")"
+                          data-confirm-message="@(customer.IsActive ? $"Deactivate {customer.FullName}'s account?" : $"Activate {customer.FullName}'s account?")">
+                        <input type="hidden" name="isActive" value="@(!customer.IsActive)" />
+                        <button class="button button-outline table-button" type="submit" data-saving-label="Saving…">@(customer.IsActive ? "Deactivate" : "Activate")</button>
+                    </form>
+                </td>
+            </tr>
+        }
+        </tbody></table></div>
+    }
+</section>
+@await Html.PartialAsync("/Pages/Shared/_Pagination.cshtml", new MDMS.Web.Models.PaginationViewModel("/Zone/Users", Model.CurrentPage, Model.TotalPages, Model.TotalCount, MDMS.Web.Pages.Zone.UsersModel.PageSize, "customers", new Dictionary<string, string> { ["search"] = Model.Search, ["name"] = Model.NameFilter, ["email"] = Model.EmailFilter, ["status"] = Model.StatusFilter }))
+@if (Model.SelectedCustomer is not null)
+{
+    <section class="panel selected-customer">
+        <div class="panel-heading"><div><h2>@Model.SelectedCustomer.FullName</h2><p>@Model.SelectedCustomer.Id · @Model.SelectedCustomer.Email · @(Model.SelectedCustomer.IsActive ? "Active account" : "Deactivated account")</p></div><div class="d-flex gap-2"><a class="button button-outline" asp-page="/Zone/Users" asp-route-userId="@Model.SelectedCustomer.Id" asp-route-search="@Model.Search" asp-route-name="@Model.NameFilter" asp-route-email="@Model.EmailFilter" asp-route-status="@Model.StatusFilter" asp-route-pageNumber="@Model.CurrentPage" asp-route-edit="true">Edit details</a><a class="text-link" asp-page="/Zone/Users" asp-route-search="@Model.Search" asp-route-name="@Model.NameFilter" asp-route-email="@Model.EmailFilter" asp-route-status="@Model.StatusFilter" asp-route-pageNumber="@Model.CurrentPage">Close</a></div></div>
+        <h3 class="subheading">Meters assigned to this customer</h3>
+        @if (Model.CustomerMeters.Count == 0)
+        {
+            @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No meters assigned", "This customer has no meter records in the current zone."))
+        }
+        else
+        {
+            <div class="table-responsive"><table class="data-table"><thead><tr><th>METER ID</th><th>ZONE</th><th>STATUS</th><th>LAST READING</th><th></th></tr></thead><tbody>
+            @foreach (var meter in Model.CustomerMeters)
+            {
+                var latest = meter.LatestConsumptionKwh is decimal usage ? $"{usage:N1} kWh" : "No reading";
+                <tr><td><strong>@meter.SerialNumber</strong></td><td>@meter.ZoneName</td><td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", meter.Status)</td><td>@latest</td><td><a class="text-link" asp-page="/Zone/MeterDetails" asp-route-id="@meter.Id">View meter <lucide-icon name="arrow-right" size="14"></lucide-icon></a></td></tr>
+            }
+            </tbody></table></div>
+        }
+    </section>
+    @if (Model.EditCustomerModalOpen)
+    {
+        var editForm = await Html.PartialAsync("/Pages/Shared/_CustomerEditForm.cshtml", new MDMS.Web.Models.CustomerEditFormViewModel(
+            Model.SelectedCustomer.Id,
+            Model.EditFullName,
+            Model.EditCustomerError,
+            Model.Search,
+            Model.NameFilter,
+            Model.EmailFilter,
+            Model.StatusFilter,
+            Model.CurrentPage));
+        @await Html.PartialAsync("/Pages/Shared/_Modal.cshtml", new MDMS.Web.Models.ModalViewModel(
+            "edit-customer-dialog",
+            "Edit customer",
+            "Update this customer's account name.",
+            editForm,
+            Open: true))
+    }
+}

@@ -1,0 +1,39 @@
+@page
+@model MDMS.Web.Pages.Auth.LoginModel
+@{
+    ViewData["Title"] = "Sign in";
+    ViewData["Standalone"] = true;
+}
+<main class="auth-page">
+    <a class="brand auth-brand" asp-page="/Auth/Login"><span class="brand-mark">M</span><span>meterwise</span></a>
+    <section class="auth-card">
+        <span class="eyebrow">WELCOME BACK</span>
+        <h1>Sign in to your account</h1>
+        <p>Manage your energy, bills, and meters in one place.</p>
+        <form method="post">
+            <div asp-validation-summary="ModelOnly" class="validation-summary" role="alert"></div>
+            <label asp-for="Input.Role">Account type
+                <select asp-for="Input.Role" class="form-control">
+                    <option value="EndUser">End-user</option>
+                    <option value="ZoneAdmin">Zone Admin</option>
+                    <option value="EnterpriseAdmin">Enterprise Admin</option>
+                </select>
+            </label>
+            <label asp-for="Input.Email">Email address
+                <input asp-for="Input.Email" class="form-control" type="email" autocomplete="username" placeholder="you@example.com" />
+            </label>
+            <span asp-validation-for="Input.Email" class="field-validation"></span>
+            <label asp-for="Input.Password">Password
+                <input asp-for="Input.Password" class="form-control" type="password" autocomplete="current-password" placeholder="Enter your password" />
+            </label>
+            <span asp-validation-for="Input.Password" class="field-validation"></span>
+            <div class="auth-options">
+                <label class="remember-option"><input asp-for="Input.RememberMe" /> Remember me</label>
+                <a asp-page="/Auth/ForgotPassword">Forgot password?</a>
+            </div>
+            <button class="button button-primary button-wide" type="submit">Sign in</button>
+        </form>
+        <div class="auth-footnote">Need an account? Contact your Zone Admin to be provisioned.</div>
+    </section>
+    <span class="auth-legal">© 2026 Meterwise · <a href="mailto:privacy@meterwise.example">Privacy</a></span>
+</main>

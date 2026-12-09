@@ -1,0 +1,112 @@
+@page
+@model MDMS.Web.Pages.Enterprise.ReportsModel
+@{
+    ViewData["Title"] = "Reports & analytics";
+    ViewData["Section"] = "Reports & analytics";
+}
+<div class="page-heading">
+    @await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ORGANISATION", "Reports & analytics", "Live consumption, billing, and alert summary for the organization."))
+    <div class="d-flex gap-2"><a class="button button-outline" asp-page-handler="ConsumptionCsv">Export CSV</a><a class="button button-primary" asp-page-handler="ConsumptionPdf">Download PDF</a></div>
+</div>
+@if (Model.PageError is not null)
+{
+    <div class="demo-banner" role="alert">@Model.PageError</div>
+}
+@if (Model.Summary is not null)
+{
+    <section class="stat-grid" aria-label="Organization report summary">
+        <article class="stat-card">
+            <div class="stat-top"><span class="stat-label">Customers</span></div>
+            <strong class="stat-value">@Model.Summary.CustomerCount</strong>
+            <div class="stat-foot">Active account owners</div>
+        </article>
+        <article class="stat-card">
+            <div class="stat-top"><span class="stat-label">Meter readings</span></div>
+            <strong class="stat-value">@Model.Summary.ReadingCount</strong>
+            <div class="stat-foot">@Model.Summary.From.ToString("dd MMM") – @Model.Summary.To.ToString("dd MMM yyyy")</div>
+        </article>
+        <article class="stat-card">
+            <div class="stat-top"><span class="stat-label">Consumption</span></div>
+            <strong class="stat-value">@Model.Summary.ConsumptionKwh.ToString("N2") kWh</strong>
+            <div class="stat-foot">Recorded in this period</div>
+        </article>
+        <article class="stat-card">
+            <div class="stat-top"><span class="stat-label">Unpaid bills</span></div>
+            <strong class="stat-value">₹@Model.Summary.UnpaidAmountInr.ToString("N2")</strong>
+            <div class="stat-foot">Past-due amount</div>
+        </article>
+    </section>
+    <section class="panel bills-panel">
+        <div class="panel-heading"><div><h2>Operational summary</h2><p>Reporting period: @Model.Summary.From.ToString("dd MMM yyyy") to @Model.Summary.To.ToString("dd MMM yyyy")</p></div></div>
+        <div class="table-responsive"><table class="data-table">
+            <thead><tr><th>MEASURE</th><th>VALUE</th></tr></thead>
+            <tbody>
+                <tr><td>Total meters</td><td>@Model.Summary.MeterCount</td></tr>
+                <tr><td>Active meters</td><td>@Model.Summary.ActiveMeterCount</td></tr>
+                <tr><td>Open alerts</td><td><a asp-page="/Enterprise/Alerts">@Model.Summary.OpenAlertCount — review alerts</a></td></tr>
+            </tbody>
+        </table></div>
+    </section>
+    <section class="panel">
+        <div class="panel-heading">
+            <div><h2>Zone usage comparison</h2><p>Recorded consumption by zone and time bucket.</p></div>
+            @await Html.PartialAsync("/Pages/Shared/_Tabs.cshtml", new MDMS.Web.Models.TabsViewModel(
+                "Zone comparison chart period",
+                [
+                    new("Day", Url.Page("/Enterprise/Reports", new { period = "day", year = Model.Year })!, Model.Period == "day"),
+                    new("Week", Url.Page("/Enterprise/Reports", new { period = "week", year = Model.Year })!, Model.Period == "week"),
+                    new("Month", Url.Page("/Enterprise/Reports", new { period = "month", year = Model.Year })!, Model.Period == "month"),
+                    new("Year", Url.Page("/Enterprise/Reports", new { period = "year", year = Model.Year })!, Model.Period == "year")
+                ]))
+        </div>
+        @if (Model.Comparison is null || Model.Comparison.Labels.Count == 0)
+        {
+            @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No zone comparison data", "Recorded zone usage will appear here."))
+        }
+        else
+        {
+            <div style="height:340px"><canvas id="zone-comparison-chart" aria-label="Grouped bar chart comparing zone consumption"></canvas></div>
+        }
+    </section>
+    <section class="panel">
+        <div class="panel-heading">
+            <div><h2>User status</h2><p>Accounts created on or before December 31, @Model.Year, split by their current active state.</p></div>
+            <form method="get" class="filter-form">
+                <input type="hidden" name="period" value="@Model.Period" />
+                <label>Created by year<select name="year" class="select-control" onchange="this.form.submit()">@for (var year = DateTime.UtcNow.Year; year >= DateTime.UtcNow.Year - 10 && year >= 2000; year--) { <option value="@year" selected="@(Model.Year == year)">@year</option> }</select></label>
+            </form>
+        </div>
+        @if (Model.UserStatus is null || Model.UserStatus.Active + Model.UserStatus.Deactivated == 0)
+        {
+            @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No accounts for this year", "No accounts were created by the end of the selected year."))
+        }
+        else
+        {
+            <div style="max-width:440px;height:320px;margin:auto"><canvas id="user-status-chart" aria-label="Donut chart of active and deactivated users"></canvas></div>
+        }
+    </section>
+}
+else if (Model.PageError is null)
+{
+    @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No report data", "The API returned no report summary for this period."))
+}
+@section Scripts {
+    @if (Model.Comparison is not null || Model.UserStatus is not null)
+    {
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+        <script>
+            const comparisonData = @Html.Raw(Model.ComparisonChartJson);
+            const comparisonCanvas = document.getElementById('zone-comparison-chart');
+            if (comparisonCanvas) new Chart(comparisonCanvas, {
+                type: 'bar', data: comparisonData,
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, title: { display: true, text: 'kWh' } } } }
+            });
+            const userStatusData = @Html.Raw(Model.UserStatusChartJson);
+            const userStatusCanvas = document.getElementById('user-status-chart');
+            if (userStatusCanvas) new Chart(userStatusCanvas, {
+                type: 'doughnut', data: { labels: userStatusData.labels, datasets: [{ data: userStatusData.values, backgroundColor: ['#22a06b', '#a9b1bd'] }] },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+        </script>
+    }
+}

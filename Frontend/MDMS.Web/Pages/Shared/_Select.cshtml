@@ -1,0 +1,11 @@
+@model MDMS.Web.Models.SelectFieldViewModel
+<div class="form-field">
+    <label for="@Model.Id">@Model.Label</label>
+    <select class="form-control" id="@Model.Id" name="@Model.Name" required="@Model.Required" aria-describedby="@(Model.Error is not null ? $"{Model.Id}-error" : null)">
+        @foreach (var option in Model.Options)
+        {
+            <option value="@option.Value" selected="@(option.Value == Model.Value)">@option.Label</option>
+        }
+    </select>
+    @if (Model.Error is not null) { <span class="field-error" id="@(Model.Id)-error" role="alert">@Model.Error</span> }
+</div>

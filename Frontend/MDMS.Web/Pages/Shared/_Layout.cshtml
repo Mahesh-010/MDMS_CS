@@ -1,0 +1,126 @@
+@{
+    var currentRole = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
+    var currentPage = ViewContext.RouteData.Values["page"]?.ToString() ?? "";
+    var roleLabel = currentRole switch
+    {
+        "EndUser" => "End-user",
+        "ZoneAdmin" => "Zone Admin",
+        "EnterpriseAdmin" => "Enterprise Admin",
+        _ => "Account"
+    };
+    var homePage = currentRole switch
+    {
+        "ZoneAdmin" => "/Zone/Dashboard",
+        "EnterpriseAdmin" => "/Enterprise/Dashboard",
+        _ => "/Index"
+    };
+    var notificationsPage = currentRole switch
+    {
+        "ZoneAdmin" => "/Zone/Alerts",
+        "EnterpriseAdmin" => "/Enterprise/Alerts",
+        _ => "/Notifications/Index"
+    };
+    var displayName = User.Identity?.Name;
+    var avatarText = string.IsNullOrWhiteSpace(displayName) ? "U" : displayName[..1].ToUpperInvariant();
+}
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f7fb" />
+    <title>@ViewData["Title"] Â· Meterwise</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    @if (ViewData["Standalone"] as bool? != true)
+    {
+        <div class="app-shell">
+            <aside class="sidebar" id="app-sidebar">
+                <a class="brand" asp-page="@homePage" aria-label="Meterwise home">
+                    <span class="brand-mark">M</span><span>meterwise</span>
+                </a>
+                <div class="role-switch" data-role="@currentRole">
+                    <span class="avatar avatar-small">@avatarText</span>
+                    <span class="role-copy"><strong>@displayName</strong><small>@roleLabel</small></span>
+                </div>
+                <nav class="side-nav" aria-label="@roleLabel navigation">
+                    @if (currentRole == "EnterpriseAdmin")
+                    {
+                        <span class="nav-caption">ORGANISATION</span>
+                        <a class="side-link @(currentPage == "/Enterprise/Dashboard" ? "active" : "")" asp-page="/Enterprise/Dashboard"><lucide-icon name="layout-dashboard" size="18" class="nav-icon"></lucide-icon>Dashboard</a>
+                        <a class="side-link @(currentPage == "/Enterprise/Users" ? "active" : "")" asp-page="/Enterprise/Users"><lucide-icon name="users" size="18" class="nav-icon"></lucide-icon>User management</a>
+                        <a class="side-link @(currentPage == "/Enterprise/Zones" ? "active" : "")" asp-page="/Enterprise/Zones"><lucide-icon name="map-pinned" size="18" class="nav-icon"></lucide-icon>Zone management</a>
+                        <a class="side-link @(currentPage == "/Enterprise/Map" ? "active" : "")" asp-page="/Enterprise/Map"><lucide-icon name="map" size="18" class="nav-icon"></lucide-icon>Zone map</a>
+                        <a class="side-link @(currentPage == "/Enterprise/Meters" ? "active" : "")" asp-page="/Enterprise/Meters"><lucide-icon name="gauge" size="18" class="nav-icon"></lucide-icon>Meter management</a>
+                        <a class="side-link @(currentPage == "/Enterprise/Reports" ? "active" : "")" asp-page="/Enterprise/Reports"><lucide-icon name="chart-column" size="18" class="nav-icon"></lucide-icon>Reports &amp; analytics</a>
+                        <a class="side-link @(currentPage == "/Enterprise/Alerts" ? "active" : "")" asp-page="/Enterprise/Alerts"><lucide-icon name="bell-ring" size="18" class="nav-icon"></lucide-icon>Alerts</a>
+                        <a class="side-link @(currentPage == "/Enterprise/Audit" ? "active" : "")" asp-page="/Enterprise/Audit"><lucide-icon name="clipboard-list" size="18" class="nav-icon"></lucide-icon>Audit logs</a>
+                        <a class="side-link @(currentPage == "/Enterprise/Settings" ? "active" : "")" asp-page="/Enterprise/Settings"><lucide-icon name="settings" size="18" class="nav-icon"></lucide-icon>Settings</a>
+                    }
+                    else if (currentRole == "ZoneAdmin")
+                    {
+                        <span class="nav-caption">ZONE OVERVIEW</span>
+                        <a class="side-link @(currentPage == "/Zone/Dashboard" ? "active" : "")" asp-page="/Zone/Dashboard"><lucide-icon name="layout-dashboard" size="18" class="nav-icon"></lucide-icon>Dashboard</a>
+                        <a class="side-link @(currentPage == "/Zone/Meters" || currentPage == "/Zone/MeterDetails" ? "active" : "")" asp-page="/Zone/Meters"><lucide-icon name="gauge" size="18" class="nav-icon"></lucide-icon>Meter management</a>
+                        <a class="side-link @(currentPage == "/Zone/Users" ? "active" : "")" asp-page="/Zone/Users"><lucide-icon name="users" size="18" class="nav-icon"></lucide-icon>User management</a>
+                        <a class="side-link @(currentPage == "/Zone/Imports" ? "active" : "")" asp-page="/Zone/Imports"><lucide-icon name="file-up" size="18" class="nav-icon"></lucide-icon>Customer import</a>
+                        <a class="side-link @(currentPage == "/Zone/Reports" ? "active" : "")" asp-page="/Zone/Reports"><lucide-icon name="chart-column" size="18" class="nav-icon"></lucide-icon>Reports &amp; analytics</a>
+                        <a class="side-link @(currentPage == "/Zone/Alerts" ? "active" : "")" asp-page="/Zone/Alerts"><lucide-icon name="bell-ring" size="18" class="nav-icon"></lucide-icon>Alerts</a>
+                        <a class="side-link @(currentPage == "/Zone/Settings" ? "active" : "")" asp-page="/Zone/Settings"><lucide-icon name="settings" size="18" class="nav-icon"></lucide-icon>Settings</a>
+                    }
+                    else
+                    {
+                        <span class="nav-caption">MY SPACE</span>
+                        <a class="side-link @(currentPage == "/Index" ? "active" : "")" asp-page="/Index"><lucide-icon name="layout-dashboard" size="18" class="nav-icon"></lucide-icon>Dashboard</a>
+                        <a class="side-link @(currentPage.StartsWith("/Bills", StringComparison.Ordinal) ? "active" : "")" asp-page="/Bills/Index"><lucide-icon name="receipt-text" size="18" class="nav-icon"></lucide-icon>Bills &amp; payments</a>
+                        <a class="side-link @(currentPage.StartsWith("/MeterData", StringComparison.Ordinal) ? "active" : "")" asp-page="/MeterData/Index"><lucide-icon name="activity" size="18" class="nav-icon"></lucide-icon>Meter data</a>
+                        <a class="side-link @(currentPage.StartsWith("/Notifications", StringComparison.Ordinal) ? "active" : "")" asp-page="@notificationsPage"><lucide-icon name="bell" size="18" class="nav-icon"></lucide-icon>Notifications</a>
+                        <span class="nav-caption nav-caption-spaced">ACCOUNT</span>
+                        <a class="side-link @(currentPage.StartsWith("/Profile", StringComparison.Ordinal) ? "active" : "")" asp-page="/Profile/Index"><lucide-icon name="user-round" size="18" class="nav-icon"></lucide-icon>Profile &amp; settings</a>
+                    }
+                </nav>
+                <div class="sidebar-bottom">
+                    <div class="help-card"><span class="help-icon"><lucide-icon name="circle-question-mark" size="16"></lucide-icon></span><strong>Need a hand?</strong><small>We're here to help.</small><a href="mailto:support@meterwise.example">Contact support <lucide-icon name="arrow-right" size="14"></lucide-icon></a></div>
+                    <form method="post" asp-page="/Auth/Login" asp-page-handler="Logout">
+                        <button class="side-link sign-out" type="submit"><lucide-icon name="log-out" size="18" class="nav-icon"></lucide-icon>Sign out</button>
+                    </form>
+                </div>
+            </aside>
+            <main class="main-shell">
+                <header class="topbar">
+                    <button class="icon-button mobile-menu" type="button" id="menu-toggle" aria-label="Open navigation" aria-expanded="false" aria-controls="app-sidebar"><lucide-icon name="menu" size="18"></lucide-icon></button>
+                    <div class="breadcrumb-label">My account <span>/</span> @ViewData["Section"]</div>
+                    <div class="topbar-actions">
+                        <label class="visually-hidden" for="language-selector">Language (display only)</label>
+                        <select class="language-selector" id="language-selector" aria-label="Language (display only)">
+                            <option value="en">English</option>
+                            <option value="kn">à²•à²¨à³à²¨à²¡</option>
+                            <option value="hi">à¤¹à¤¿à¤¨à¥à¤¦à¥€</option>
+                        </select>
+                        <button class="icon-button theme-toggle" type="button" id="theme-toggle" aria-label="Switch color theme" title="Switch color theme"><lucide-icon name="contrast" size="18"></lucide-icon></button>
+                        @await Component.InvokeAsync("NotificationBell")
+                        <span class="topbar-divider"></span>
+                        <span class="avatar">@avatarText</span>
+                    </div>
+                </header>
+                <section class="page-content">
+                    @RenderBody()
+                </section>
+                <footer class="app-footer"><span>Â© 2026 Meterwise</span><span>Secure meter management</span></footer>
+            </main>
+        </div>
+    }
+    else
+    {
+        @RenderBody()
+    }
+    @if (ViewData["Standalone"] as bool? != true)
+    {
+        @await Html.PartialAsync("/Pages/Shared/_ConfirmDialog.cshtml")
+    }
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

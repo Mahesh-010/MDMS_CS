@@ -1,0 +1,11 @@
+@model MDMS.Web.Models.ModalViewModel
+<dialog id="@Model.Id" class="mdms-dialog mdms-modal" data-auto-open="@(Model.Open ? "true" : "false")" aria-labelledby="@(Model.Id)-title" aria-describedby="@(Model.Description is null ? null : $"{Model.Id}-description")">
+    <div class="modal-heading">
+        <div>
+            <h2 id="@(Model.Id)-title">@Model.Title</h2>
+            @if (Model.Description is not null) { <p id="@(Model.Id)-description">@Model.Description</p> }
+        </div>
+        <button type="button" class="icon-button" aria-label="@Model.CloseLabel" onclick="document.getElementById('@Model.Id').close()"><lucide-icon name="x" size="18"></lucide-icon></button>
+    </div>
+    <div class="modal-content">@Model.Content</div>
+</dialog>

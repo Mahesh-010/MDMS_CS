@@ -1,0 +1,51 @@
+@model MDMS.Web.ViewComponents.NotificationBellViewModel
+<details class="notification-bell">
+    <summary class="notification-button" aria-label="Notifications, @Model.UnreadCount unread">
+        <lucide-icon name="bell" size="18"></lucide-icon>
+        @if (Model.UnreadCount > 0)
+        {
+            <span class="notification-count">@(Model.UnreadCount > 99 ? "99+" : Model.UnreadCount.ToString())</span>
+        }
+    </summary>
+    <div class="notification-dropdown">
+        <div class="notification-dropdown-heading">
+            <div><strong>Notifications</strong><small>@Model.UnreadCount unread</small></div>
+            <form method="post" asp-page="/Notifications/Index" asp-page-handler="MarkAllRead">
+                <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                <button class="text-link" type="submit" disabled="@(Model.UnreadCount == 0)">Mark all as read</button>
+            </form>
+        </div>
+        @if (Model.Items.Count == 0)
+        {
+            <p class="notification-dropdown-empty">You're all caught up.</p>
+        }
+        else
+        {
+            <div class="notification-dropdown-list">
+                @foreach (var item in Model.Items)
+                {
+                    var iconName = item.Type switch
+                    {
+                        "Billing" => "indian-rupee",
+                        "Usage" => "activity",
+                        _ => "info"
+                    };
+                    <article class="notification-dropdown-item">
+                        <span class="notification-dropdown-symbol"><lucide-icon name="@iconName" size="16"></lucide-icon></span>
+                        <div class="notification-dropdown-copy">
+                            <strong>@item.Title</strong>
+                            <p>@item.Message</p>
+                            <small>@item.CreatedAtUtc.ToLocalTime().ToString("dd MMM, h:mm tt")</small>
+                            <form method="post" asp-page="/Notifications/Index" asp-page-handler="MarkRead" asp-route-id="@item.Id">
+                                <input type="hidden" name="id" value="@item.Id" />
+                                <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                                <button class="text-link" type="submit">Mark as read</button>
+                            </form>
+                        </div>
+                    </article>
+                }
+            </div>
+        }
+        <a class="notification-dropdown-footer" href="@Model.ViewAllUrl">View all</a>
+    </div>
+</details>

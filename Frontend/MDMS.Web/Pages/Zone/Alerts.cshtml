@@ -1,0 +1,61 @@
+@page "/zone/alerts"
+@model MDMS.Web.Pages.Zone.AlertsModel
+@{
+    ViewData["Title"] = "Zone alerts";
+    ViewData["Section"] = "Alerts";
+}
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ZONE OPERATIONS", "Zone alerts", $"Meter and service alerts from {Model.ZoneName}."))</div>
+@if (Model.PageError is not null)
+{
+    <div class="demo-banner" role="alert">@Model.PageError</div>
+}
+else
+{
+    <div class="demo-banner"><lucide-icon name="info" size="16"></lucide-icon> Alerts are loaded from MDMS. Status changes are saved to the database.</div>
+}
+@if (Model.SuccessNotice is not null) { <div class="success-banner" role="status">@Model.SuccessNotice</div> }
+<section class="panel bills-panel">
+    <div class="panel-heading"><div><h2>Alert log</h2><p>@Model.TotalCount matching alerts</p></div>
+        <form method="get" class="filter-form table-filter-form"><label>Search<input name="search" value="@Model.Search" class="form-control" placeholder="Title or customer"/></label><label>Meter<input name="meter" value="@Model.Meter" class="form-control" placeholder="Serial number"/></label><label>Severity<select class="select-control" name="severity"><option value="All">All severity</option><option value="Critical" selected="@(Model.Severity == "Critical")">Critical</option><option value="Warning" selected="@(Model.Severity == "Warning")">Warning</option><option value="Info" selected="@(Model.Severity == "Info")">Info</option></select></label><label>Status<select class="select-control" name="status"><option value="All">All statuses</option><option value="Open" selected="@(Model.Status == "Open")">Open</option><option value="Investigating" selected="@(Model.Status == "Investigating")">Investigating</option><option value="Resolved" selected="@(Model.Status == "Resolved")">Resolved</option></select></label><button class="button button-outline" type="submit">Apply filters</button></form>
+    </div>
+    @if (Model.PageError is not null)
+    {
+        <p role="alert">@Model.PageError</p>
+    }
+    else if (Model.Alerts.Count == 0)
+    {
+        @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No alerts match these filters", "Try selecting another severity or status."))
+    }
+    else
+    {
+        <div class="table-responsive"><table class="data-table"><thead><tr><th>ALERT</th><th>METER</th><th>CUSTOMER</th><th>SEVERITY</th><th>STATUS</th><th>RECEIVED</th><th>ACTION</th></tr></thead><tbody>
+        @foreach (var alert in Model.Alerts)
+        {
+            <tr>
+                <td><strong>@alert.Title</strong><small class="table-subtext">@alert.Id</small></td>
+                <td>
+                    @if (alert.MeterId is Guid meterId)
+                    {
+                        <a class="text-link" asp-page="/Zone/MeterDetails" asp-route-id="@meterId">@(alert.MeterSerialNumber ?? meterId.ToString())</a>
+                    }
+                    else { <span>—</span> }
+                </td>
+                <td>@(alert.CustomerName ?? "—")</td>
+                <td><span class="status-badge status-@alert.Severity.ToLowerInvariant()">@alert.Severity</span></td>
+                <td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", alert.Status)</td>
+                <td>@alert.CreatedAtUtc.ToOffset(TimeSpan.FromMinutes(330)).ToString("dd MMM yyyy, HH:mm")</td>
+        <td><form method="post" asp-page-handler="UpdateStatus" asp-route-id="@alert.Id" asp-route-severity="@Model.Severity" asp-route-status="@Model.Status" asp-route-search="@Model.Search" asp-route-meter="@Model.Meter" asp-route-pageNumber="@Model.CurrentPage" class="filter-form">
+                    <label class="visually-hidden" for="alert-state-@alert.Id">Status for alert @alert.Id</label>
+                    <select name="AlertStatus" id="alert-state-@alert.Id" class="select-control">
+                        <option value="Open" selected="@(alert.Status == "Open")">Open</option>
+                        <option value="Investigating" selected="@(alert.Status == "Investigating")">Investigating</option>
+                        <option value="Resolved" selected="@(alert.Status == "Resolved")">Resolved</option>
+                    </select>
+                    <button class="button button-outline table-button" type="submit">Save</button>
+                </form></td>
+            </tr>
+        }
+        </tbody></table></div>
+    }
+</section>
+@await Html.PartialAsync("/Pages/Shared/_Pagination.cshtml", new MDMS.Web.Models.PaginationViewModel("/Zone/Alerts", Model.CurrentPage, Model.TotalPages, Model.TotalCount, 25, "alerts", new Dictionary<string, string> { ["severity"] = Model.Severity == "All" ? "" : Model.Severity, ["status"] = Model.Status == "All" ? "" : Model.Status, ["search"] = Model.Search, ["meter"] = Model.Meter }))

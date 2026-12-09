@@ -1,0 +1,80 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: mdms
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - mdms-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d mdms"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Backend/MDMS.API/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__MDMS: Host=postgres;Port=5432;Database=mdms;Username=postgres;Password=postgres
+      ConnectionStrings__MDMS_MIGRATIONS: Host=postgres;Port=5432;Database=mdms;Username=postgres;Password=postgres
+      Jwt__SigningKey: docker-development-signing-key-change-me-32-bytes
+      BootstrapAdmin__Email: enterprise.admin@mdms-demo.example.com
+      BootstrapAdmin__Password: Mdms.Admin!2026DemoZone
+      BootstrapAdmin__FullName: Enterprise Admin
+      SampleData__Enabled: "true"
+      SampleData__CustomerPassword: Mdms.Customer!2026Demo
+      PasswordReset__ResetPageUrl: http://localhost:5081/Auth/ResetPassword
+      RabbitMq__ConnectionString: amqp://guest:guest@rabbitmq:5672/
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "5235:8080"
+
+  worker:
+    build:
+      context: .
+      dockerfile: MDMS.Worker/Dockerfile
+    environment:
+      ConnectionStrings__MDMS: Host=postgres;Port=5432;Database=mdms;Username=postgres;Password=postgres
+      RabbitMq__ConnectionString: amqp://guest:guest@rabbitmq:5672/
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: Frontend/MDMS.Web/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Api__BaseUrl: http://api:8080/
+    depends_on:
+      api:
+        condition: service_started
+    ports:
+      - "5081:8080"
+
+volumes:
+  mdms-postgres:

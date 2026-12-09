@@ -1,0 +1,34 @@
+@page
+@model MDMS.Web.Pages.Enterprise.MapModel
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Zone map";
+    ViewData["Section"] = "Zone map";
+}
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("GEOGRAPHICAL OVERVIEW", "Zone map", "Explore zone activity, customer counts and monthly consumption."))</div>
+@if (Model.PageError is not null) { <div class="alert alert-warning" role="alert">@Model.PageError</div> }
+@if (Model.Markers.Count == 0) { <div class="alert alert-info">No active zones have map coordinates. Add latitude and longitude when editing a zone.</div> }
+<section class="panel"><div id="zone-map" style="height: min(68vh, 680px); min-height: 420px; border-radius: 12px" aria-label="Map of electricity service zones"></div><template id="zone-map-pin-template"><lucide-icon name="map-pin" size="26"></lucide-icon></template></section>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    const markers = @Html.Raw(JsonSerializer.Serialize(Model.Markers, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+    const map = L.map('zone-map');
+    const zonePin = L.divIcon({
+        className: 'zone-map-marker',
+        html: document.getElementById('zone-map-pin-template').innerHTML,
+        iconSize: [26, 26],
+        iconAnchor: [13, 26],
+        popupAnchor: [0, -26]
+    });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+    if (markers.length) {
+        const bounds = [];
+        markers.forEach(zone => {
+            const point = [zone.latitude, zone.longitude]; bounds.push(point);
+            L.marker(point, { icon: zonePin }).addTo(map).bindPopup(`<strong>${escapeHtml(zone.name)}</strong><br>${escapeHtml(zone.city)}<br>Customers: ${zone.customerCount}<br>This-month consumption: ${zone.monthlyConsumptionKwh.toLocaleString('en-IN')} kWh<br>Critical alerts: ${zone.criticalAlertCount}`);
+        });
+        map.fitBounds(bounds, { padding: [28, 28], maxZoom: 10 });
+    } else { map.setView([20.5937, 78.9629], 4); }
+    function escapeHtml(value) { const node = document.createElement('span'); node.textContent = value; return node.innerHTML; }
+</script>

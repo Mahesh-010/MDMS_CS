@@ -1,0 +1,33 @@
+@page
+@model MDMS.Web.Pages.Enterprise.AlertsModel
+@{
+    ViewData["Title"] = "Alerts";
+    ViewData["Section"] = "Alerts";
+}
+<div class="page-heading">@await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ORGANISATION", "Alerts", "Search and review meter alerts across the organization."))</div>
+@if (Model.PageError is not null) { <div class="demo-banner" role="alert">@Model.PageError</div> }
+<div asp-validation-summary="All" class="validation-summary" role="alert"></div>
+<section class="panel bills-panel">
+    <div class="panel-heading"><div><h2>Organization alert log</h2><p>@Model.TotalCount matching alerts</p></div></div>
+    <form method="get" class="filter-form table-filter-form">
+        <label>Search<input name="search" value="@Model.Search" class="form-control" placeholder="Title, meter, customer"/></label>
+        <label>Severity<select name="severity" class="select-control"><option value="">All severities</option><option value="Critical" selected="@(Model.Severity == "Critical")">Critical</option><option value="Warning" selected="@(Model.Severity == "Warning")">Warning</option><option value="Info" selected="@(Model.Severity == "Info")">Info</option></select></label>
+        <label>Status<select name="status" class="select-control"><option value="">All statuses</option><option value="Open" selected="@(Model.Status == "Open")">Open</option><option value="Investigating" selected="@(Model.Status == "Investigating")">Investigating</option><option value="Resolved" selected="@(Model.Status == "Resolved")">Resolved</option></select></label>
+        <label>Meter<input name="meter" value="@Model.Meter" class="form-control" placeholder="Serial number"/></label>
+        <label>Zone<select name="zoneId" class="select-control"><option value="">All zones</option>@foreach (var zone in Model.Zones) { <option value="@zone.Id" selected="@(Model.ZoneId == zone.Id)">@zone.Name</option> }</select></label>
+        <button class="button button-outline" type="submit">Apply filters</button>
+    </form>
+    @if (Model.Alerts.Count == 0) { @await Html.PartialAsync("/Pages/Shared/_EmptyState.cshtml", ("No alerts match these filters", "Try changing your search or filters.")) }
+    else
+    {
+        <div class="table-responsive"><table class="data-table"><thead><tr><th>ALERT</th><th>METER</th><th>CUSTOMER</th><th>ZONE</th><th>SEVERITY</th><th>STATUS</th><th>RECEIVED</th><th>UPDATE</th></tr></thead><tbody>
+        @foreach (var alert in Model.Alerts)
+        {
+            <tr><td><strong>@alert.Title</strong><small class="table-subtext">@alert.Id</small></td><td>@(alert.MeterSerialNumber ?? "—")</td><td>@(alert.CustomerName ?? "—")</td><td>@(alert.ZoneName ?? "—")</td><td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", alert.Severity)</td><td>@await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", alert.Status)</td><td>@alert.CreatedAtUtc.ToString("dd MMM yyyy, HH:mm") UTC</td><td>
+                @if (alert.Status != "Resolved") { <form method="post" asp-page-handler="UpdateStatus" asp-route-id="@alert.Id" asp-route-search="@Model.Search" asp-route-severity="@Model.Severity" asp-route-status="@Model.Status" asp-route-meter="@Model.Meter" asp-route-zoneId="@Model.ZoneId" asp-route-pageNumber="@Model.CurrentPage" class="inline-action-form"><select id="state-@alert.Id" name="newStatus" class="select-control" aria-label="New status"><option value="Investigating">Investigating</option><option value="Resolved">Resolved</option></select><button class="button button-outline" type="submit">Save</button></form> }
+            </td></tr>
+        }
+        </tbody></table></div>
+        @await Html.PartialAsync("/Pages/Shared/_Pagination.cshtml", new MDMS.Web.Models.PaginationViewModel("/Enterprise/Alerts", Model.CurrentPage, Model.TotalPages, Model.TotalCount, 25, "alerts", new Dictionary<string, string> { ["search"] = Model.Search, ["severity"] = Model.Severity, ["status"] = Model.Status, ["meter"] = Model.Meter, ["zoneId"] = Model.ZoneId?.ToString() ?? "" }))
+    }
+</section>

@@ -1,0 +1,6 @@
+@model MDMS.Web.Models.ToggleFieldViewModel
+<div class="form-field toggle-field">
+    <input id="@Model.Id" name="@Model.Name" type="checkbox" value="@Model.Value" checked="@Model.Checked" />
+    <label for="@Model.Id">@Model.Label</label>
+    @if (Model.HelpText is not null) { <small class="field-help">@Model.HelpText</small> }
+</div>

@@ -1,0 +1,17 @@
+@model DataTableViewModel
+<div class="table-responsive">
+    <table class="data-table">
+        <thead><tr>@foreach (var header in Model.Headers) { <th>@header</th> }</tr></thead>
+        <tbody>
+        @foreach (var row in Model.Rows)
+        {
+            <tr data-filter-value="@row.FilterValue">
+                @foreach (var cell in row.Cells)
+                {
+                    <td>@if (cell is Microsoft.AspNetCore.Html.IHtmlContent html) { @html } else { @cell }</td>
+                }
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

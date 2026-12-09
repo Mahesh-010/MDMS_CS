@@ -1,0 +1,6 @@
+@model (string Label, string Value, string Change, string Icon, string Tone, string Footnote)
+<article class="stat-card">
+    <div class="stat-top"><span class="stat-label">@Model.Label</span><span class="stat-icon @Model.Tone" aria-hidden="true"><lucide-icon name="@Model.Icon" size="20"></lucide-icon></span></div>
+    <strong class="stat-value">@Model.Value</strong>
+    <div class="stat-foot"><span class="stat-change">@Model.Change</span><span>@Model.Footnote</span></div>
+</article>

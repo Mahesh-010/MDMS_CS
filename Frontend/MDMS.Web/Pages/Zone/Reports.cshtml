@@ -1,0 +1,100 @@
+@page "/zone/reports"
+@model MDMS.Web.Pages.Zone.ReportsModel
+@{
+    ViewData["Title"] = "Reports & analytics";
+    ViewData["Section"] = "Reports & analytics";
+    var series = Model.Series;
+}
+<div class="page-heading">
+    @await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("ZONE OPERATIONS", "Reports & analytics", $"Energy usage trends for {Model.ZoneName}."))
+    <div class="d-flex gap-2"><a class="button button-outline" asp-page-handler="ConsumptionCsv" asp-route-period="@Model.Period" asp-route-meterId="@Model.MeterId" asp-route-from="@Model.From.ToString("yyyy-MM-dd")" asp-route-to="@Model.To.ToString("yyyy-MM-dd")">Export CSV</a><a class="button button-primary" asp-page-handler="ConsumptionPdf" asp-route-period="@Model.Period" asp-route-meterId="@Model.MeterId" asp-route-from="@Model.From.ToString("yyyy-MM-dd")" asp-route-to="@Model.To.ToString("yyyy-MM-dd")">Download PDF</a></div>
+</div>
+@if (Model.PageError is not null)
+{
+    <div class="demo-banner" role="alert">@Model.PageError</div>
+}
+else
+{
+    <div class="demo-banner"><lucide-icon name="info" size="16"></lucide-icon> Usage totals are aggregated from recorded meter readings in the MDMS database.</div>
+}
+<section class="panel consumption-panel">
+    <div class="panel-heading">
+        <div>
+            <h2>Energy usage trend</h2>
+            <p>@(Model.SelectedMeter is null ? "Zone-wide usage, current vs previous period" : $"Readings for {Model.SelectedMeter.SerialNumber} · {Model.SelectedMeter.OwnerName}")</p>
+        </div>
+        <form method="get" class="filter-form">
+            <label class="visually-hidden" for="meter-filter">Filter by meter</label>
+            <select class="select-control" name="meterId" id="meter-filter" onchange="this.form.submit()">
+                <option value="">All zone meters</option>
+                @foreach (var item in Model.Meters)
+                {
+                    <option value="@item.Id" selected="@(Model.MeterId == item.Id)">@item.SerialNumber · @item.OwnerName</option>
+                }
+            </select>
+            <label class="visually-hidden" for="period-filter">Date range</label>
+            <input type="hidden" name="period" value="@Model.Period" />
+            <label class="visually-hidden" for="from-date">From date</label><input type="date" id="from-date" name="from" value="@Model.From.ToString("yyyy-MM-dd")" class="date-input" />
+            <label class="visually-hidden" for="to-date">To date</label><input type="date" id="to-date" name="to" value="@Model.To.ToString("yyyy-MM-dd")" class="date-input" />
+            <button type="submit" class="button button-outline">Apply</button>
+        </form>
+    </div>
+    @await Html.PartialAsync("/Pages/Shared/_Tabs.cshtml", new MDMS.Web.Models.TabsViewModel(
+        "Energy chart period",
+        [
+            new("Day", Url.Page("/Zone/Reports", new { period = "day", meterId = Model.MeterId, from = Model.From.ToString("yyyy-MM-dd"), to = Model.To.ToString("yyyy-MM-dd") })!, Model.Period == "day"),
+            new("Week", Url.Page("/Zone/Reports", new { period = "week", meterId = Model.MeterId, from = Model.From.ToString("yyyy-MM-dd"), to = Model.To.ToString("yyyy-MM-dd") })!, Model.Period == "week"),
+            new("Month", Url.Page("/Zone/Reports", new { period = "month", meterId = Model.MeterId, from = Model.From.ToString("yyyy-MM-dd"), to = Model.To.ToString("yyyy-MM-dd") })!, Model.Period == "month"),
+            new("Year", Url.Page("/Zone/Reports", new { period = "year", meterId = Model.MeterId, from = Model.From.ToString("yyyy-MM-dd"), to = Model.To.ToString("yyyy-MM-dd") })!, Model.Period == "year")
+        ]))
+    <div class="chart-legend"><i></i> Current period <i class="legend-previous"></i> Previous period</div>
+    @if (series.Count == 0)
+    {
+        <p>No usage data is available for this period.</p>
+    }
+    else
+    {
+        <div class="chart-wrap" role="img" aria-label="Energy usage report chart for the last @Model.Days days">
+            <div class="chart-y-labels">
+                @foreach (var label in Model.ChartAxisLabels)
+                {
+                    <span>@label.ToString("N0")</span>
+                }
+            </div>
+            <svg class="consumption-chart" viewBox="0 0 520 150" preserveAspectRatio="none" aria-hidden="true">
+                <path class="chart-gridline" d="M0 20H520 M0 56.7H520 M0 93.3H520 M0 130H520" />
+                <polyline class="chart-line" points="@Model.CurrentPoints" />
+                <polyline class="chart-line chart-line-previous" points="@Model.PreviousPoints" />
+            </svg>
+        </div>
+        <div class="chart-months">
+            @foreach (var item in series)
+            {
+                <span>@item.Period</span>
+            }
+        </div>
+    }
+</section>
+<section class="panel recent-panel">
+    <div class="panel-heading"><div><h2>Usage summary</h2><p>Consumption values in kWh</p></div></div>
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead><tr><th>PERIOD</th><th>CURRENT</th><th>PREVIOUS</th><th>CHANGE</th><th>METERS INCLUDED</th></tr></thead>
+            <tbody>
+            @foreach (var item in series)
+            {
+                var change = item.PreviousKwh == 0
+                    ? (decimal?)null
+                    : (item.CurrentKwh - item.PreviousKwh) * 100m / item.PreviousKwh;
+                <tr>
+                    <td><strong>@item.Period</strong></td>
+                    <td>@item.CurrentKwh.ToString("N1") kWh</td>
+                    <td>@item.PreviousKwh.ToString("N1") kWh</td>
+                    <td>@(change is null ? "—" : $"{(change >= 0 ? "+" : "")}{change.Value.ToString("N1")}%")</td>
+                    <td>@Model.MetersIncluded</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</section>

@@ -1,0 +1,14 @@
+@model MDMS.Web.Models.CustomerEditFormViewModel
+<form method="post" asp-page-handler="UpdateCustomer" asp-route-id="@Model.CustomerId" class="form-grid">
+    <input type="hidden" name="search" value="@Model.Search" />
+    <input type="hidden" name="name" value="@Model.NameFilter" />
+    <input type="hidden" name="email" value="@Model.EmailFilter" />
+    <input type="hidden" name="status" value="@Model.StatusFilter" />
+    <input type="hidden" name="page" value="@Model.Page" />
+    @await Html.PartialAsync("/Pages/Shared/_Input.cshtml", new MDMS.Web.Models.FormFieldViewModel(
+        "edit-customer-name", "fullName", "Customer name", Model.FullName, "text", Required: true, Autocomplete: "name", Error: Model.Error))
+    <div class="form-span dialog-actions">
+        <button class="button button-primary" type="submit" data-saving-label="Saving…">Save changes</button>
+        <button class="button button-outline" type="button" onclick="document.getElementById('edit-customer-dialog').close()">Cancel</button>
+    </div>
+</form>

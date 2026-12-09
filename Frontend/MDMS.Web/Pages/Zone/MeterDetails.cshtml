@@ -1,0 +1,94 @@
+@page "/zone/meters/{id}"
+@model MDMS.Web.Pages.Zone.MeterDetailsModel
+@{
+    ViewData["Title"] = "Meter details";
+    ViewData["Section"] = "Meter details";
+    var meter = Model.Meter;
+}
+<a class="back-link" asp-page="/Zone/Meters"><lucide-icon name="arrow-left" size="14"></lucide-icon> Back to meter management</a>
+@if (Model.PageError is not null)
+{
+    <div class="demo-banner" role="alert">@Model.PageError</div>
+}
+else if (meter is not null)
+{
+    <div class="page-heading detail-heading">
+        @await Html.PartialAsync("/Pages/Shared/_PageHeader.cshtml", ("METER DETAILS", meter.SerialNumber, $"{meter.OwnerName} · {meter.ZoneName}"))
+        @await Html.PartialAsync("/Pages/Shared/_StatusBadge.cshtml", meter.Status)
+    </div>
+    <div class="demo-banner"><lucide-icon name="info" size="16"></lucide-icon> @(Model.IsDatabaseRecord ? "Meter details and readings are loaded from MDMS." : "Preview record — meter data is read-only in this phase.")</div>
+    <div class="stat-grid compact-stats">
+        @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", (meter.LatestValueLabel, $"{meter.LatestValue:N1} kWh", meter.LastReadAt?.ToString("dd MMM, HH:mm") ?? "No reading", "activity", "icon-violet", "Latest stored value"))
+        @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Last 30 days", $"{Model.Last30DayUsage:N1} kWh", "Recorded consumption", "zap", "icon-blue", "Energy usage"))
+        @await Html.PartialAsync("/Pages/Shared/_StatCard.cshtml", ("Installed", meter.InstalledOn.ToString("dd MMM yyyy"), meter.Tariff, "indian-rupee", "icon-green", "Meter information"))
+    </div>
+    <div class="content-grid">
+        <section class="panel consumption-panel">
+            <div class="panel-heading">
+                <div><h2>Consumption trend</h2><p>Current versus previous period</p></div>
+                @await Html.PartialAsync("/Pages/Shared/_Tabs.cshtml", new MDMS.Web.Models.TabsViewModel(
+                    "Meter chart period",
+                    [
+                        new("Day", Url.Page("/Zone/MeterDetails", new { id = Model.MeterRouteId, period = "day" })!, Model.Period == "day"),
+                        new("Week", Url.Page("/Zone/MeterDetails", new { id = Model.MeterRouteId, period = "week" })!, Model.Period == "week"),
+                        new("Month", Url.Page("/Zone/MeterDetails", new { id = Model.MeterRouteId, period = "month" })!, Model.Period == "month"),
+                        new("Year", Url.Page("/Zone/MeterDetails", new { id = Model.MeterRouteId, period = "year" })!, Model.Period == "year")
+                    ]))
+            </div>
+            @if (Model.Readings.Count == 0)
+            {
+                <p>No recorded readings are available for this meter.</p>
+            }
+            else
+            {
+                <div class="chart-wrap" role="img" aria-label="Recent meter consumption comparison chart">
+                    <div class="chart-y-labels">
+                        @foreach (var label in Model.ChartAxisLabels)
+                        {
+                            <span>@label.ToString("N1")</span>
+                        }
+                    </div>
+                    <svg class="consumption-chart" viewBox="0 0 520 150" preserveAspectRatio="none" aria-hidden="true">
+                        <path class="chart-gridline" d="M0 20H520 M0 56.7H520 M0 93.3H520 M0 130H520" />
+                        <polyline class="chart-line" points="@Model.CurrentPoints" />
+                        <polyline class="chart-line chart-line-previous" points="@Model.PreviousPoints" />
+                    </svg>
+                </div>
+                <div class="chart-months">
+                    @foreach (var point in Model.Readings)
+                    {
+                        <span>@point.Period</span>
+                    }
+                </div>
+            }
+        </section>
+        <section class="panel">
+            <div class="panel-heading"><div><h2>Meter information</h2><p>Device and service details</p></div></div>
+            <dl class="detail-list">
+                <div><dt>Meter ID</dt><dd><strong>@meter.SerialNumber</strong></dd></div>
+                <div><dt>Owner</dt><dd><strong>@meter.OwnerName</strong></dd></div>
+                <div><dt>Customer ID</dt><dd><strong>@meter.OwnerId</strong></dd></div>
+                <div><dt>Address</dt><dd><strong>@meter.Address</strong></dd></div>
+                <div><dt>Zone</dt><dd><strong>@meter.ZoneName</strong></dd></div>
+                <div><dt>Installed</dt><dd><strong>@meter.InstalledOn.ToString("dd MMM yyyy")</strong></dd></div>
+                <div><dt>Tariff</dt><dd><strong>@meter.Tariff</strong></dd></div>
+            </dl>
+        </section>
+    </div>
+    <section class="panel recent-panel">
+        <div class="panel-heading"><div><h2>Recent readings</h2><p>Stored daily consumption values</p></div></div>
+        @if (Model.RecentReadings.Count == 0)
+        {
+            <p>No recorded readings are available for this meter.</p>
+        }
+        else
+        {
+            <div class="table-responsive"><table class="data-table"><thead><tr><th>DATE</th><th>CONSUMPTION</th><th>SOURCE</th></tr></thead><tbody>
+            @foreach (var reading in Model.RecentReadings)
+            {
+                <tr><td>@reading.Date.ToString("dd MMM yyyy")</td><td>@reading.ConsumptionKwh.ToString("N1") kWh</td><td>@(Model.IsDatabaseRecord ? "Stored reading" : "Preview value")</td></tr>
+            }
+            </tbody></table></div>
+        }
+    </section>
+}
