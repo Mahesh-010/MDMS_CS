@@ -132,9 +132,3 @@ Update the database with:
 ```powershell
 dotnet ef database update --project Backend\MDMS.Infrastructure\MDMS.Infrastructure.csproj --startup-project Backend\MDMS.API\MDMS.API.csproj
 ```
-
-## Team branches
-
-- `feature/end-user-portal` — shared UI and End-user pages (Member 1).
-- `feature/data-platform` — domain entities, EF Core/PostgreSQL, migrations, password hashing, and JWT login (Member 2).
-- `feature/zone-operations` — Zone Admin screens and remaining administrative/API work (Member 3).
