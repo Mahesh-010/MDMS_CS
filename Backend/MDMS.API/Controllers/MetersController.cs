@@ -3,6 +3,8 @@ using System.Globalization;
 using System.Security.Claims;
 using System.Text;
 using MDMS.Application.Common;
+using MDMS.Application.Messaging;
+using MDMS.API.Messaging;
 using MDMS.Domain.Entities;
 using MDMS.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
@@ -14,7 +16,7 @@ namespace MDMS.API.Controllers;
 [ApiController]
 [Route("api/meters")]
 [Authorize(Roles = "ZoneAdmin,EnterpriseAdmin")]
-public sealed class MetersController(MdmsDbContext dbContext) : ControllerBase
+public sealed class MetersController(MdmsDbContext dbContext, IMeterCommandPublisher commandPublisher) : ControllerBase
 {
     [HttpGet("export.csv")]
     public async Task<IActionResult> ExportCsv([FromQuery] string? search, [FromQuery] string? status, CancellationToken ct)
@@ -63,6 +65,48 @@ public sealed class MetersController(MdmsDbContext dbContext) : ControllerBase
         await dbContext.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Ok(new BulkMeterDeactivationResponse(ids.Length, changed, ids.Length - changed));
+    }
+
+    [HttpPost("bulk-commands")]
+    [ProducesResponseType<BulkMeterCommandResponse>(StatusCodes.Status202Accepted)]
+    public async Task<ActionResult<BulkMeterCommandResponse>> QueueBulkCommands(
+        BulkMeterCommandRequest request, CancellationToken ct)
+    {
+        var ids = request.MeterIds.Distinct().ToArray();
+        if (ids.Length == 0 || ids.Length > 100)
+            return BadRequest(new { message = "Select between 1 and 100 meters." });
+        if (request.Command is not ("Sync" or "Disconnect" or "Reconnect"))
+            return BadRequest(new { message = "Choose Sync, Disconnect, or Reconnect." });
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId))
+            return Unauthorized();
+
+        var meters = await ApplyZoneScope(dbContext.Meters).Where(meter => ids.Contains(meter.Id)).ToListAsync(ct);
+        if (meters.Count != ids.Length) return Forbid();
+        var commands = meters.Select(meter => new MeterCommand
+        {
+            MeterId = meter.Id,
+            RequestedByUserId = actorId,
+            Command = request.Command
+        }).ToArray();
+        dbContext.MeterCommands.AddRange(commands);
+        await dbContext.SaveChangesAsync(ct);
+        foreach (var command in commands)
+        {
+            await commandPublisher.PublishAsync(new MeterCommandMessage(command.Id, command.MeterId, command.Command), ct);
+        }
+        return Accepted(new BulkMeterCommandResponse(commands.Length, commands.Select(command => command.Id).ToArray()));
+    }
+
+    [HttpGet("commands/{commandId:guid}")]
+    public async Task<ActionResult<MeterCommandResponse>> GetCommand(Guid commandId, CancellationToken ct)
+    {
+        var command = await dbContext.MeterCommands.AsNoTracking()
+            .Where(item => item.Id == commandId)
+            .Where(item => ApplyZoneScope(dbContext.Meters).Any(meter => meter.Id == item.MeterId))
+            .Select(item => new MeterCommandResponse(item.Id, item.MeterId, item.Meter.SerialNumber,
+                item.Command, item.Status, item.RequestedAtUtc, item.CompletedAtUtc))
+            .SingleOrDefaultAsync(ct);
+        return command is null ? NotFound() : Ok(command);
     }
 
     [HttpGet]
@@ -390,6 +434,20 @@ public sealed record BulkMeterDeactivationRequest
     [Required, MinLength(1), MaxLength(100)] public IReadOnlyList<Guid> MeterIds { get; init; } = [];
 }
 public sealed record BulkMeterDeactivationResponse(int Requested, int Deactivated, int AlreadyDeactivated);
+
+/// <summary>Queues one device command for each selected meter.</summary>
+public sealed record BulkMeterCommandRequest
+{
+    [Required, MinLength(1), MaxLength(100)] public IReadOnlyList<Guid> MeterIds { get; init; } = [];
+    [Required, StringLength(32)] public string Command { get; init; } = "Sync";
+}
+
+/// <summary>Represents a batch of queued meter commands.</summary>
+public sealed record BulkMeterCommandResponse(int Queued, IReadOnlyList<Guid> CommandIds);
+
+/// <summary>Represents the current state of a meter command.</summary>
+public sealed record MeterCommandResponse(Guid Id, Guid MeterId, string MeterSerialNumber, string Command,
+    string Status, DateTimeOffset RequestedAtUtc, DateTimeOffset? CompletedAtUtc);
 
 public sealed class CreateMeterRequest
 {

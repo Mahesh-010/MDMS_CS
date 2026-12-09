@@ -66,6 +66,29 @@ Content-Type: application/json
   "password": "<choose-a-unique-password-of-at-least-12-characters>"
 }
 
+### Evaluate high-consumption alerts for a UTC date
+POST {{MDMS.API_HostAddress}}/api/alerts/high-consumption/evaluate
+Authorization: Bearer {{zoneAdminToken}}
+Content-Type: application/json
+
+{
+  "date": "2026-12-09"
+}
+
+### Queue bulk meter commands
+POST {{MDMS.API_HostAddress}}/api/meters/bulk-commands
+Authorization: Bearer {{zoneAdminToken}}
+Content-Type: application/json
+
+{
+  "meterIds": ["{{meterId}}"],
+  "command": "Sync"
+}
+
+### Read a queued command
+GET {{MDMS.API_HostAddress}}/api/meters/commands/{{commandId}}
+Authorization: Bearer {{zoneAdminToken}}
+
 ###
 
 GET {{MDMS.API_HostAddress}}/api/auth/me

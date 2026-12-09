@@ -11,4 +11,7 @@
   <Folder Name="/Tests/">
     <Project Path="Tests/MDMS.Tests/MDMS.Tests.csproj" />
   </Folder>
+  <Folder Name="/Workers/">
+    <Project Path="MDMS.Worker/MDMS.Worker.csproj" />
+  </Folder>
 </Solution>
